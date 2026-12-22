@@ -1,0 +1,346 @@
+UNIT UPaint;
+
+{ LisaPaint: MacPaint 1.3 in a ToolKit application of the Lisa Office
+  System.
+
+  MacPaint (UMacPaint, made from MacPaint.p) draws on a screen of its own,
+  an offscreen bitmap, with its window, tool palette and pattern palette at
+  the places the Macintosh had them. The view here is that screen: Draw
+  copies it to the pad, and a press of the mouse is given to MacPaint as
+  its main program gave it a mouseDown. While MacPaint follows the mouse it
+  copies its screen to the window itself, through UMacTB's GetMouse. }
+
+INTERFACE
+
+USES
+    {$U UObject        } UObject,
+    {$U QuickDraw      } QuickDraw,
+    {$U UDraw          } UDraw,
+    {$U UABC           } UABC,
+    {$U PAINT/UMOUSE   } UMouse,
+    {$U PAINT/UMACPAINT} UMacPaint;
+
+CONST
+    screenWidth  = 512;         { the Macintosh's screen, which MacPaint is laid out on }
+    screenHeight = 342;
+    menuHeight   = 20;          { MacPaint's menu bar, which is the Lisa's: not shown }
+    paintKind    = 1;           { the panel's selection: MacPaint has the mouse }
+    blockBytes   = 512;         { the document is kept in blocks of 512 bytes, }
+    arrayBlocks  = 48;          { 48 in each TArray: a heap object must be under 32K }
+    maxArrays    = 3;           { 72K: a MacPaint document is 53K at most }
+
+TYPE
+
+    TPaintProcess = SUBCLASS OF TProcess
+        FUNCTION  {TPaintProcess.}CREATE(object: TObject; itsHeap: THeap): TPaintProcess;
+        FUNCTION  {TPaintProcess.}NewDocManager(volumePrefix: TFilePath; openAsTool: BOOLEAN)
+                                               : TDocManager; OVERRIDE;
+        END;
+
+    TPaintDocManager = SUBCLASS OF TDocManager
+        FUNCTION  {TPaintDocManager.}CREATE(object: TObject; itsHeap: THeap;
+                                           itsPathPrefix: TFilePath): TPaintDocManager;
+        FUNCTION  {TPaintDocManager.}NewWindow(heap: THeap; wmgrID: TWindowID): TWindow; OVERRIDE;
+        PROCEDURE {TPaintDocManager.}SaveVersion(VAR error: INTEGER; volumePrefix: TFilePath;
+                                                andContinue: BOOLEAN); OVERRIDE;
+        PROCEDURE {TPaintDocManager.}Suspend(VAR error: INTEGER); OVERRIDE;
+        PROCEDURE {TPaintDocManager.}Close(afterSuspend: BOOLEAN); OVERRIDE;
+        END;
+
+    TPaintWindow = SUBCLASS OF TWindow
+        FUNCTION  {TPaintWindow.}CREATE(object: TObject; itsHeap: THeap;
+                                       itsWmgrID: TWindowID): TPaintWindow;
+        PROCEDURE {TPaintWindow.}BlankStationery; OVERRIDE;
+        END;
+
+    TPaintView = SUBCLASS OF TView
+      {Variables: the document, as MacPaint saved it}
+        docBytes:   LONGINT;
+        blocks:     ARRAY [1..maxArrays] OF TArray;
+
+        FUNCTION  {TPaintView.}CREATE(object: TObject; itsHeap: THeap; itsPanel: TPanel): TPaintView;
+        PROCEDURE {TPaintView.}Draw; OVERRIDE;
+        PROCEDURE {TPaintView.}ShowAll;
+        PROCEDURE {TPaintView.}StoreDoc;
+        PROCEDURE {TPaintView.}StartPaint;
+        END;
+
+    TPaintSelection = SUBCLASS OF TSelection
+        FUNCTION  {TPaintSelection.}CREATE(object: TObject; itsHeap: THeap;
+                                          itsView: TPaintView): TPaintSelection;
+        PROCEDURE {TPaintSelection.}MousePress(mouseLPt: LPoint); OVERRIDE;
+        END;
+
+
+IMPLEMENTATION
+
+{$S LPaint }    { a segment of its own: the blank one is MacPaint's, and full }
+
+VAR
+    started:    BOOLEAN;        { MacPaint has been started, for paintView }
+    paintView:  TPaintView;     { the document's view: one a process }
+
+
+METHODS OF TPaintProcess;
+
+    FUNCTION  {TPaintProcess.}CREATE{(object: TObject; itsHeap: THeap): TPaintProcess};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(itsHeap, THISCLASS);
+        SELF := TPaintProcess(TProcess.CREATE(object, itsHeap));
+        started := FALSE;
+        paintView := NIL;
+        MouseInit;
+    END;
+
+    FUNCTION  {TPaintProcess.}NewDocManager{(volumePrefix: TFilePath; openAsTool: BOOLEAN)
+                                           : TDocManager};
+    { Opened as a tool, by its own icon, it opens the document the ToolKit
+      keeps with the tool, as it does by default: a refusal is "technical
+      difficulties" to the Office System }
+    BEGIN
+        NewDocManager := TPaintDocManager.CREATE(NIL, mainHeap, volumePrefix);
+    END;
+
+END;
+
+
+METHODS OF TPaintDocManager;
+
+    FUNCTION  {TPaintDocManager.}CREATE{(object: TObject; itsHeap: THeap;
+                                        itsPathPrefix: TFilePath): TPaintDocManager};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(itsHeap, THISCLASS);
+        SELF := TPaintDocManager(TDocManager.CREATE(object, itsHeap, itsPathPrefix));
+    END;
+
+    FUNCTION  {TPaintDocManager.}NewWindow{(heap: THeap; wmgrID: TWindowID): TWindow};
+    BEGIN
+        NewWindow := TPaintWindow.CREATE(NIL, heap, wmgrID);
+    END;
+
+    { The page goes into the document's heap before the ToolKit writes it }
+    PROCEDURE {TPaintDocManager.}SaveVersion{(VAR error: INTEGER; volumePrefix: TFilePath;
+                                             andContinue: BOOLEAN)};
+    BEGIN
+        IF started THEN
+            paintView.StoreDoc;
+        SUPERSELF.SaveVersion(error, volumePrefix, andContinue);
+    END;
+
+    PROCEDURE {TPaintDocManager.}Suspend{(VAR error: INTEGER)};
+    BEGIN
+        IF started THEN
+            paintView.StoreDoc;
+        SUPERSELF.Suspend(error);
+    END;
+
+    { MacPaint starts again for the next document }
+    PROCEDURE {TPaintDocManager.}Close{(afterSuspend: BOOLEAN)};
+    BEGIN
+        started := FALSE;
+        paintView := NIL;
+        SUPERSELF.Close(afterSuspend);
+    END;
+
+END;
+
+
+METHODS OF TPaintWindow;
+
+    FUNCTION  {TPaintWindow.}CREATE{(object: TObject; itsHeap: THeap;
+                                    itsWmgrID: TWindowID): TPaintWindow};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(itsHeap, THISCLASS);
+        SELF := TPaintWindow(TWindow.CREATE(object, itsHeap, itsWmgrID, TRUE));
+    END;
+
+    { A new document: one panel, MacPaint's screen below its menu bar, all of
+      it, in a window as big as that, as MacWorks shows a Macintosh's }
+    PROCEDURE {TPaintWindow.}BlankStationery;
+    VAR heap:       THeap;
+        panel:      TPanel;
+        view:       TPaintView;
+        selection:  TSelection;
+        size:       Point;
+    BEGIN
+        heap := SELF.Heap;
+        panel := TPanel.CREATE(NIL, heap, SELF, 40, 40, [], []);
+        view := TPaintView.CREATE(NIL, heap, panel);
+        selection := panel.selection.FreedAndReplacedBy(TPaintSelection.CREATE(NIL, heap, view));
+        SetPt(size, screenWidth, screenHeight - menuHeight);
+        SELF.ResizeTo(size);
+    END;
+
+END;
+
+
+METHODS OF TPaintView;
+
+    FUNCTION  {TPaintView.}CREATE{(object: TObject; itsHeap: THeap; itsPanel: TPanel): TPaintView};
+    VAR extent: LRect;
+        i:      INTEGER;
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(itsHeap, THISCLASS);
+        SetLRect(extent, 0, menuHeight, screenWidth, screenHeight);
+        { no print manager yet: the standard one is in UDialog }
+        SELF := TPaintView(itsPanel.NewView(object, extent, NIL, stdMargins, FALSE));
+        SELF.docBytes := 0;
+        FOR i := 1 TO maxArrays DO
+            SELF.blocks[i] := NIL;
+    END;
+
+    { MacPaint saves the page, and its bytes go into the view's blocks }
+    PROCEDURE {TPaintView.}StoreDoc;
+    VAR size, offset, n: LONGINT;
+        k: INTEGER;
+        arr: TArray;
+        block: ARRAY [0..255] OF INTEGER;
+    BEGIN
+        size := MPSave;
+        IF (size >= 0) AND (size <= maxArrays * arrayBlocks * ORD4(blockBytes)) THEN
+            BEGIN
+            FOR k := 1 TO maxArrays DO
+                IF SELF.blocks[k] <> NIL THEN
+                    BEGIN
+                    SELF.blocks[k].Free;
+                    SELF.blocks[k] := NIL;
+                    END;
+            offset := 0;
+            k := 0;
+            WHILE offset < size DO
+                BEGIN
+                IF offset MOD (arrayBlocks * ORD4(blockBytes)) = 0 THEN
+                    BEGIN
+                    k := k + 1;
+                    arr := TArray.CREATE(NIL, SELF.Heap, arrayBlocks, blockBytes);
+                    SELF.blocks[k] := arr;
+                    END;
+                n := size - offset;
+                IF n > blockBytes THEN
+                    n := blockBytes;
+                MPGet(offset, n, ORD(@block));
+                SELF.blocks[k].InsLast(@block);
+                offset := offset + blockBytes;
+                END;
+            SELF.docBytes := size;
+            END;
+        MPRelease;
+    END;
+
+    { Starts MacPaint, with the page the document has }
+    PROCEDURE {TPaintView.}StartPaint;
+    VAR title:      S255;
+        offset, n, i: LONGINT;
+        k:          INTEGER;
+        savePort:   GrafPtr;
+    BEGIN
+        GetPort(savePort);
+        MPHost(NIL, 0, 0);
+        SELF.panel.window.GetTitle(title);
+        started := MPInit(title);
+        IF started THEN
+            BEGIN
+            offset := 0;
+            FOR k := 1 TO maxArrays DO
+                IF SELF.blocks[k] <> NIL THEN
+                    FOR i := 1 TO SELF.blocks[k].size DO
+                        BEGIN
+                        n := SELF.docBytes - offset;
+                        IF n > blockBytes THEN
+                            n := blockBytes;
+                        IF n > 0 THEN
+                            MPPut(offset, n, ORD(SELF.blocks[k].At(i)));
+                        offset := offset + blockBytes;
+                        END;
+            started := MPStart(SELF.docBytes > 0);
+            END;
+        paintView := SELF;
+        SetPort(savePort);
+        thePad.Focus;
+    END;
+
+    { MacPaint's screen. MacPaint is started the first time it is shown }
+    PROCEDURE {TPaintView.}Draw;
+    VAR bits:       BitMap;
+        srcRect:    Rect;
+        top:        INTEGER;
+        dstLRect:   LRect;
+    BEGIN
+        IF NOT started THEN
+            SELF.StartPaint;
+        SetLRect(dstLRect, 0, 0, screenWidth, screenHeight);
+        IF started THEN
+            BEGIN
+            top := 0;
+            WHILE top < screenHeight DO
+                BEGIN
+                MPBand(top, bits);
+                srcRect := bits.bounds;
+                SetLRect(dstLRect, srcRect.left, srcRect.top, srcRect.right, srcRect.bottom);
+                thePad.DrawLBits(bits, srcRect, dstLRect, srcCopy, NIL);
+                top := srcRect.bottom;
+                END;
+            MPShown;
+            END
+        ELSE
+            FillLRect(dstLRect, lPatGray);
+    END;
+
+    { Shows the whole screen in every pane, after MacPaint has had an event }
+    PROCEDURE {TPaintView.}ShowAll;
+
+        PROCEDURE DrawOnThePad;
+        BEGIN
+            SELF.Draw;
+        END;
+
+    BEGIN
+        SELF.panel.OnAllPadsDo(DrawOnThePad);
+    END;
+
+END;
+
+
+METHODS OF TPaintSelection;
+
+    FUNCTION  {TPaintSelection.}CREATE{(object: TObject; itsHeap: THeap;
+                                       itsView: TPaintView): TPaintSelection};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(itsHeap, THISCLASS);
+        SELF := TPaintSelection(TSelection.CREATE(object, itsHeap, itsView, paintKind, zeroLPt));
+    END;
+
+    { The mouse goes to MacPaint, at its screen's coordinates, which are the
+      view's. MacPaint draws in the window it was pressed in, where the pad
+      puts the screen's top left }
+    PROCEDURE {TPaintSelection.}MousePress{(mouseLPt: LPoint)};
+    VAR pad:        TPad;
+        origin:     Point;
+        port:       GrafPtr;
+    BEGIN
+        IF started THEN
+            BEGIN
+            pad := thePad;
+            pad.Focus;
+            pad.LPtToPt(zeroLPt, origin);
+            GetPort(port);
+            MPHost(port, origin.h, origin.v);
+            MPMouseDown(mouseLPt.h, mouseLPt.v, 0);
+            IF MPDirty THEN
+                SELF.MarkChanged;
+            { what MacPaint drew once the button was up }
+            MPShowAll;
+            MPHost(NIL, 0, 0);
+            SetPort(port);
+            pad.Focus;
+            END;
+    END;
+
+END;
+
+END.

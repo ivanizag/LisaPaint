@@ -1,0 +1,86 @@
+; PAINT/LPASM.TEXT: LisaPaint's own assembly language, for UMacTB.
+
+          .SEG 'MacTB   '
+          .PROC DiffRows
+;---------------------------------------------------------------
+;
+;  PROCEDURE DiffRows(a, b: QDPtr; rowBytes, longs, rows: INTEGER;
+;                     VAR first, last: INTEGER);
+;
+;  Compares rows rows of two bitmaps, longs long words of each, at a and
+;  b, rowBytes apart: first and last are the first and the last row that
+;  differ, from 0, or both -1 if none does. For finding which rows of
+;  MacPaint's screen have changed since they were shown.
+;
+;  A6 offsets of the parameters, after the LINK:
+;
+LAST      .EQU     8
+FIRST     .EQU     12
+ROWS      .EQU     16
+LONGS     .EQU     18
+ROWBYTES  .EQU     20
+BPTR      .EQU     22
+APTR      .EQU     26
+PARAMS    .EQU     22                      ;bytes of parameters
+
+          LINK     A6,#0
+          MOVEM.L  D3-D4/A2-A3,-(SP)       ;save the registers Pascal keeps
+          MOVE.L   APTR(A6),A2             ;row of a
+          MOVE.L   BPTR(A6),A3             ;row of b
+          MOVE     ROWBYTES(A6),D3
+          MOVE     LONGS(A6),D4
+          SUBQ     #1,D4                   ;for DBNE
+          MOVEQ    #0,D2                   ;the row, from the top
+
+DOWN      CMP      ROWS(A6),D2             ;past the last row?
+          BGE.S    NONE                    ;yes: none differs
+          MOVE.L   A2,A0
+          MOVE.L   A3,A1
+          MOVE     D4,D1
+DCMP      CMPM.L   (A0)+,(A1)+             ;compare a long
+          DBNE     D1,DCMP                 ;until one differs, or the row ends
+          BNE.S    GOTFIRST                ;one differed
+          ADD.W    D3,A2                   ;next row
+          ADD.W    D3,A3
+          ADDQ     #1,D2
+          BRA.S    DOWN
+
+NONE      MOVEQ    #-1,D2
+          MOVE.L   FIRST(A6),A0
+          MOVE     D2,(A0)
+          MOVE.L   LAST(A6),A0
+          MOVE     D2,(A0)
+          BRA.S    DONE
+
+GOTFIRST  MOVE.L   FIRST(A6),A0
+          MOVE     D2,(A0)
+          MOVE     ROWS(A6),D0             ;now from the bottom up
+          SUBQ     #1,D0
+          MOVE     D0,D1
+          MULU     D3,D1                   ;its offset
+          MOVE.L   APTR(A6),A2
+          MOVE.L   BPTR(A6),A3
+          ADD.L    D1,A2
+          ADD.L    D1,A3
+
+UP        MOVE.L   A2,A0
+          MOVE.L   A3,A1
+          MOVE     D4,D1
+UCMP      CMPM.L   (A0)+,(A1)+
+          DBNE     D1,UCMP
+          BNE.S    GOTLAST                 ;the first row that differs stops it
+          SUB.W    D3,A2
+          SUB.W    D3,A3
+          SUBQ     #1,D0
+          BRA.S    UP
+
+GOTLAST   MOVE.L   LAST(A6),A0
+          MOVE     D0,(A0)
+
+DONE      MOVEM.L  (SP)+,D3-D4/A2-A3
+          UNLK     A6
+          MOVE.L   (SP)+,A0                ;return address
+          ADD      #PARAMS,SP              ;strip the parameters
+          JMP      (A0)
+
+          .END

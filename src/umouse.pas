@@ -1,0 +1,161 @@
+UNIT UMouse;
+
+{ The mouse as MacPaint reads it: GetMouse and StillDown, from the Window
+  Manager's Events unit; and MacPaint's data segment, from SysCall. They are here, in a unit of their own, because
+  Events uses Storage, whose names (Ptr, Handle) clash with the ToolKit's
+  UObject: UPaint uses this unit, and only its QuickDraw types. }
+
+INTERFACE
+
+USES
+    {$U SysCall     } SysCall,
+    {$U HWInt       } HWInt,
+    {$U UnitStd     } UnitStd,
+    {$U UnitHz      } UnitHz,
+    {$U Storage     } Storage,
+    {$U PmDecl      } PmDecl,
+    {$U PmM         } PmM,
+    {$U QuickDraw   } QuickDraw,
+    {$U FontMgr     } FontMgr,
+    {$U WM.Events   } Events;
+
+{ Where the mouse is, in the current port's coordinates }
+PROCEDURE MouseAt(VAR pt: Point);
+
+{ TRUE while the button is still down since it was pressed }
+FUNCTION  MouseStillDown: BOOLEAN;
+
+{ A private data segment of the process, of size bytes, at addr: FALSE if
+  there is no memory for it. Only one: logical data segments 12 and on,
+  which the ToolKit leaves free. QuickDraw hangs copying from such a
+  segment to the display (whatever its number): copy through the
+  process's own memory }
+{ Before MakeSegment: when the process starts }
+PROCEDURE MouseInit;
+
+FUNCTION  MakeSegment(size: LONGINT; VAR addr: LONGINT): BOOLEAN;
+
+{ A clock in milliseconds: the hardware's timer }
+FUNCTION  Millis: LONGINT;
+
+{ For finding faults: a line at the end of the file LPTRACE of the boot
+  disk, a number after it and the time in milliseconds, if tracing is
+  TRUE }
+PROCEDURE Trace(s: Str255; n: LONGINT);
+PROCEDURE TraceFlush;
+PROCEDURE TraceStart;       { before any trace: no traces waiting }
+
+IMPLEMENTATION
+
+VAR
+    traceBuf:   PACKED ARRAY [1..4096] OF CHAR;   { Trace's lines, for TraceFlush }
+    traceLen:   INTEGER;
+
+{$S MacTB }    { a segment of its own: the blank one is MacPaint's, and full }
+
+PROCEDURE MouseAt{(VAR pt: Point)};
+BEGIN
+    GetMouse(pt);
+END;
+
+FUNCTION  MouseStillDown{: BOOLEAN};
+BEGIN
+    MouseStillDown := StillDown;
+END;
+
+FUNCTION  Millis{: LONGINT};
+BEGIN
+    Millis := Timer;
+END;
+
+{ The traces wait in traceBuf, and TraceFlush writes them: a write of the
+  file takes long enough to change what is timed }
+PROCEDURE TraceStart{};
+BEGIN
+    traceLen := 0;
+END;
+
+PROCEDURE TraceFlush{};
+VAR err, refnum, cerr: INTEGER;
+    path: Pathname;
+    actual: LONGINT;
+BEGIN
+    IF traceLen > 0 THEN
+        BEGIN
+        path := '-#BOOT-LPTRACE';
+        Make_File(err, path, 0);
+        Open(err, path, refnum, [dwrite, append]);
+        IF err <= 0 THEN
+            BEGIN
+            Write_Data(err, refnum, ORD(@traceBuf), traceLen, actual, sequential, 0);
+            Close_Object(cerr, refnum);
+            END;
+        traceLen := 0;
+        END;
+END;
+
+PROCEDURE Trace{(s: Str255; n: LONGINT)};
+CONST tracing = FALSE;      { TRUE to find faults, with LPTRACE (macpaintp2lisa.py) }
+VAR line: Str255;
+    t: LONGINT;
+    i: INTEGER;
+
+    { n in decimal, at the end of line }
+    PROCEDURE Digits(n: LONGINT);
+    VAR d: STRING[12];
+        neg: BOOLEAN;
+    BEGIN
+        d := '';
+        neg := n < 0;
+        IF neg THEN n := -n;
+        REPEAT
+            d := CONCAT(' ', d);
+            d[1] := CHR(ORD('0') + n MOD 10);
+            n := n DIV 10;
+        UNTIL n = 0;
+        IF neg THEN d := CONCAT('-', d);
+        line := CONCAT(line, d);
+    END;
+
+BEGIN
+    IF NOT tracing THEN
+        EXIT(Trace);
+    t := Timer;
+    line := CONCAT(s, ' ');
+    Digits(n);
+    line := CONCAT(line, ' @');
+    Digits(t);
+    line := CONCAT(line, ' ');
+    line[LENGTH(line)] := CHR(13);
+    IF traceLen + LENGTH(line) > SIZEOF(traceBuf) THEN
+        TraceFlush;
+    FOR i := 1 TO LENGTH(line) DO
+        traceBuf[traceLen + i] := line[i];
+    traceLen := traceLen + LENGTH(line);
+END;
+
+VAR segMade:    BOOLEAN;     { the segment is made, at segAddr }
+    segAddr:    LONGINT;
+
+PROCEDURE MouseInit;
+BEGIN
+    segMade := FALSE;
+END;
+
+{ The segment is made once a process: the process lives on after its
+  document is put away, and opens the next one }
+FUNCTION  MakeSegment{(size: LONGINT; VAR addr: LONGINT): BOOLEAN};
+VAR err, refnum: INTEGER;
+    name: Pathname;
+BEGIN
+    IF NOT segMade THEN
+        BEGIN
+        name := 'LISAPAINT';
+        Make_Dataseg(err, name, size, size, refnum, segAddr, 12, ds_private);
+        segMade := err <= 0;
+        END;
+    addr := segAddr;
+    MakeSegment := segMade;
+END;
+
+END.

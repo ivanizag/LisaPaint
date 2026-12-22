@@ -1,0 +1,32 @@
+; LisaPaint's phrase file: its alerts and menus, compiled by the ToolKit's
+; Alert tool into {T6801}PHRASE. The ToolKit's own phrases and standard
+; menus come from TK/PABC.TEXT, the file LIBTK/PABC.TEXT of Workshop
+; diskette 9.
+;
+; Version (as MPAINT's phraseVersion), then the ToolKit's two numbers.
+1
+3
+2300
+$-#BOOT-TK/PABC
+
+0
+
+1
+$-#BOOT-TK/PABC~File/Print
+
+2
+$-#BOOT-TK/PABC~Edit
+
+3
+$-#BOOT-TK/PABC~Page Layout
+
+99
+$-#BOOT-TK/PABC~Debug
+
+100
+$-#BOOT-TK/PABC~Buzzwords
+
+1000
+$-#BOOT-TK/PABC~Clipboard File/Print
+
+0
