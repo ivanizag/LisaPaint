@@ -289,6 +289,8 @@ PROCEDURE MacMoov(dh, dv: INTEGER);
 FUNCTION  ZeroScrap: LONGINT;
 FUNCTION  UnloadScrap: LONGINT;
 FUNCTION  InfoScrap: pScrapStuff;
+{ The picture at addr, of size bytes, is the scrap }
+PROCEDURE ScrapPicture(addr, size: LONGINT);
 FUNCTION  MacGetScrap(h: Handle; theType: ResType; VAR offset: LONGINT): LONGINT;
 FUNCTION  MacPutScrap(length: LONGINT; theType: ResType; source: Ptr): LONGINT;
 
@@ -1837,6 +1839,28 @@ BEGIN
     scrapName := 'LisaPaint scrap';
     scrap.scrapName := @scrapName;
     InfoScrap := @scrap;
+END;
+
+{ A scrap file is 'PICT', the picture's size and the picture }
+PROCEDURE ScrapPicture{(addr, size: LONGINT)};
+VAR ref, result: INTEGER;
+    at: LONGINT;
+    kind: ResType;
+BEGIN
+    IF ZeroScrap = 0 THEN
+        IF OpenFile(0, 0, scrapName, NIL, ref) = 0 THEN
+            BEGIN
+            at := 0;
+            kind := 'PICT';
+            result := WriteData(ref, at, 4, @kind);
+            IF result = 0 THEN
+                result := WriteData(ref, at, 4, @size);
+            IF result = 0 THEN
+                result := WriteData(ref, at, size, POINTER(addr));
+            IF result = 0 THEN
+                scrap.scrapSize := at;
+            result := CloseFile(ref);
+            END;
 END;
 
 FUNCTION  MacGetScrap{(h: Handle; theType: ResType; VAR offset: LONGINT): LONGINT};

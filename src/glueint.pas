@@ -61,3 +61,11 @@ PROCEDURE MPShowAll;
 
 { The view has just shown all of MacPaint's screen }
 PROCEDURE MPShown;
+
+{ For the Lisa's Clipboard: what the last Cut or Copy took, FALSE if it was
+  not one, or there was no memory for it. lasso: its white around is not
+  part of it. MPClipDrop frees it }
+FUNCTION  MPClip(VAR bits: BitMap; VAR lasso: BOOLEAN): BOOLEAN;
+PROCEDURE MPClipDrop;
+{ The picture at addr is what Paste will paste: FALSE if it is no good }
+FUNCTION  MPClipPut(addr: LONGINT): BOOLEAN;

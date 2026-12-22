@@ -40,6 +40,8 @@ Found along the way:
     make test       # opens it, paints, scrolls, puts it away, reopens:
                     # out/work/test-*.png, out/test.png
     make test-dialogs # MacPaint's dialogs and Show Page: out/work/dialogs-*.png
+    make test-clipboard # Revert, and Copy and Paste between two documents:
+                    # out/work/clipboard-*.png
     make test-menus # chooses from MacPaint's menus: out/work/menus-*.png
 
 The same requirements as ehBasicLisa. The scripts in `scripts/host` are
@@ -199,9 +201,8 @@ Found along the way:
   `CanDoCommand` asks MacPaint what is enabled and checked (its
   `CheckMenus`), and `NewCommand` has it do the command (`MenuCommand`).
   Undo is MacPaint's too, not the ToolKit's.
-- **Cut, Copy and Paste** work within a document, with the marquee and with
-  the lasso, through a scrap in memory. It is not the Lisa's Clipboard yet,
-  and is lost when the document is put away.
+- **Cut, Copy and Paste** work with the marquee and with the lasso, through
+  a scrap in memory (and, since step 9, the Lisa's Clipboard).
 - **Fonts** are the Lisa's: Modern and Classic, and their monospaced
   versions. The Lisa has a font for each size and does not stretch them, so
   FontSize dims the sizes a font does not have, and choosing a font takes
@@ -249,6 +250,22 @@ key, which ends the polygon.
 - Introduction and Short Cuts stay dimmed: their pictures are not in
   MacPaint's release.
 
+## Step 9: the Lisa's Clipboard (done)
+
+- **Cut and Copy** also put the selection on the Lisa's Clipboard, as a
+  bitmap in a view of its own class, `TPaintClip`. From its `Draw` the ToolKit
+  makes the picture that other tools can paste.
+- **Paste** takes the Clipboard's picture as MacPaint's scrap, which is the
+  same thing: a QuickDraw picture. If this document put it there, MacPaint's
+  own scrap is used. If there is no picture, the ToolKit's alert says so: text
+  is not pasted yet.
+- **The lasso** keeps its shape between documents: the picture has the comment,
+  12345, by which MacPaint marks its own.
+- **Undo** undoes what a Cut did to the page, not to the Clipboard, as on the
+  Macintosh.
+- **Revert to Previous Version** needed nothing: the ToolKit closes the
+  document and opens the saved one, and MacPaint starts again with it.
+
 ## Memory and speed on a 1 MB Lisa
 
 izlisa's Lisa has 1 MB unless told otherwise (`-ram 2048`). There, opening
@@ -264,8 +281,7 @@ it, and MacPaint reads its files 16K at a time.
 
 ## Next
 
-- **Revert.** The ToolKit's Revert to Previous Version is not handled:
-  MacPaint keeps the page it has.
-- **The Lisa's Clipboard**, then printing.
+- **Printing.**
+- **Text from the Clipboard:** `TextBox` and the Lisa's universal text.
 - **MacPaint's alerts:** `Alert` answers without showing them.
 - **Cursors.** The tool's cursor is set only while MacPaint has the mouse.

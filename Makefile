@@ -28,6 +28,9 @@
 #             out/work/menus-*.png
 #   test-dialogs does the same with its dialogs, Show Page and double clicks:
 #             out/test-dialogs.png and out/work/dialogs-*.png
+#   test-clipboard does the same with Revert and with the Clipboard, between
+#             two documents: out/test-clipboard.png and
+#             out/work/clipboard-*.png
 #   help      lists the targets
 #   clean     removes out/, everything made here
 #   distclean also removes what was fetched: fetched/
@@ -92,7 +95,7 @@ STAGED := $(STAGE)/PAINT-PAINTASM.TEXT $(STAGE)/PAINT-LPASM.TEXT \
   $(STAGE)/PAINT-ICON.TEXT $(STAGE)/PAINT-MAKE.TEXT
 DISKTOOLS := $(H)/lisavol.py $(H)/dc42vol.py $(H)/lisaget.py
 
-.PHONY: all fetch workshop office build diskette test test-menus test-dialogs clean distclean help
+.PHONY: all fetch workshop office build diskette test test-menus test-dialogs test-clipboard clean distclean help
 all: diskette
 fetch: $(EMU) $(WS) $(WS8) $(WS9) $(OFFICE)
 workshop: fetch $(WORKSHOP)
@@ -258,3 +261,10 @@ test-dialogs: diskette $(P)/test-dialogs.script | $(W)
 	  -script $(call script,test-dialogs.script) -png $(OUT)/test-dialogs.png | tail -1; \
 	mv dialogs-*.png ..; rm los.image LisaPaint.dc42
 	@echo "out/test-dialogs.png: the document, reopened"
+
+test-clipboard: diskette $(P)/test-clipboard.script | $(W)
+	mkdir -p $(W)/clipboard; cd $(W)/clipboard; cp $(INSTALLED) los.image; cp $(OUT)/LisaPaint.dc42 LisaPaint.dc42; \
+	$(EMU) -pram "" -ram 2048 -profile los.image -frames 1 \
+	  -script $(call script,test-clipboard.script) -png $(OUT)/test-clipboard.png | tail -1; \
+	mv clipboard-*.png ..; rm los.image LisaPaint.dc42
+	@echo "out/test-clipboard.png: the document, reopened"

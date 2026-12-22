@@ -29,6 +29,9 @@ CONST
     arrayBlocks  = 48;          { 48 in each TArray: a heap object must be under 32K }
     menuCommands = 1000;        { a command of MacPaint's: 1000 * its menu + its item }
     editUndo     = 3001;        { Undo, the first of them in the menus }
+    editCut      = 3003;
+    editCopy     = 3004;
+    editPaste    = 3005;
     editClear    = 3006;        { Clear, which is the ToolKit's uClear }
     maxArrays    = 3;           { 72K: a MacPaint document is 53K at most }
 
@@ -69,6 +72,19 @@ TYPE
         PROCEDURE {TPaintView.}StartPaint;
         END;
 
+    { What was cut or copied, on the Lisa's Clipboard: a bitmap. From its Draw
+      the ToolKit makes the picture that other tools paste }
+    TPaintClip = SUBCLASS OF TView
+        high, wide: INTEGER;    { in pixels }
+        rowBytes:   INTEGER;
+        lasso:      BOOLEAN;    { it was taken with the lasso }
+        rows:       TArray;
+
+        FUNCTION  {TPaintClip.}CREATE(object: TObject; itsHeap: THeap; itsPanel: TPanel;
+                                     VAR bits: BitMap; fromLasso: BOOLEAN): TPaintClip;
+        PROCEDURE {TPaintClip.}Draw; OVERRIDE;
+        END;
+
     TPaintSelection = SUBCLASS OF TSelection
         FUNCTION  {TPaintSelection.}CREATE(object: TObject; itsHeap: THeap;
                                           itsView: TPaintView): TPaintSelection;
@@ -76,6 +92,8 @@ TYPE
         FUNCTION  {TPaintSelection.}CanDoCommand(cmdNumber: TCmdNumber;
                                                 VAR checkIt: BOOLEAN): BOOLEAN; OVERRIDE;
         FUNCTION  {TPaintSelection.}NewCommand(cmdNumber: TCmdNumber): TCommand; OVERRIDE;
+        PROCEDURE {TPaintSelection.}PutClip;
+        FUNCTION  {TPaintSelection.}GetClip: BOOLEAN;
         PROCEDURE {TPaintSelection.}IdleContinue(centiSeconds: LONGINT); OVERRIDE;
         PROCEDURE {TPaintSelection.}TypeKey(ch: CHAR);
         PROCEDURE {TPaintSelection.}KeyChar(ch: CHAR); OVERRIDE;
@@ -92,6 +110,8 @@ IMPLEMENTATION
 VAR
     started:    BOOLEAN;        { MacPaint has been started, for paintView }
     paintView:  TPaintView;     { the document's view: one a process }
+    clipMine:   BOOLEAN;        { MacPaint's scrap is what this process put on the Clipboard }
+    clipBuf:    ARRAY [0..2047] OF INTEGER;     { rows of TPaintClip, to draw them }
 
 
 METHODS OF TPaintProcess;
@@ -103,6 +123,7 @@ METHODS OF TPaintProcess;
         SELF := TPaintProcess(TProcess.CREATE(object, itsHeap));
         started := FALSE;
         paintView := NIL;
+        clipMine := FALSE;
         MouseInit;
     END;
 
@@ -255,6 +276,7 @@ METHODS OF TPaintView;
         MPHost(NIL, 0, 0);
         SELF.panel.window.GetTitle(title);
         started := MPInit(title);
+        clipMine := FALSE;
         IF started THEN
             BEGIN
             offset := 0;
@@ -339,6 +361,66 @@ METHODS OF TPaintView;
 END;
 
 
+METHODS OF TPaintClip;
+
+    FUNCTION  {TPaintClip.}CREATE{(object: TObject; itsHeap: THeap; itsPanel: TPanel;
+                                  VAR bits: BitMap; fromLasso: BOOLEAN): TPaintClip};
+    VAR extent: LRect;
+        arr:    TArray;
+        i:      INTEGER;
+        size:   Point;
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(itsHeap, THISCLASS);
+        WITH bits.bounds DO
+            SetPt(size, right - left, bottom - top);
+        SetLRect(extent, 0, 0, size.h, size.v);
+        SELF := TPaintClip(itsPanel.NewView(object, extent, NIL, stdMargins, FALSE));
+        SELF.wide := size.h;
+        SELF.high := size.v;
+        SELF.rowBytes := bits.rowBytes;
+        SELF.lasso := fromLasso;
+        arr := TArray.CREATE(NIL, itsHeap, size.v, bits.rowBytes);
+        SELF.rows := arr;
+        FOR i := 0 TO size.v - 1 DO
+            BEGIN
+            XferLeft(POINTER(ORD(bits.baseAddr) + ORD4(i) * bits.rowBytes), @clipBuf, bits.rowBytes);
+            arr.InsLast(@clipBuf);
+            END;
+    END;
+
+    { In bands, from the process's memory }
+    PROCEDURE {TPaintClip.}Draw;
+    VAR bits:       BitMap;
+        srcRect:    Rect;
+        dstLRect:   LRect;
+        top, n, i:  INTEGER;
+    BEGIN
+        { MacPaint's own mark, in the picture, of what the lasso took }
+        IF genClipPic AND SELF.lasso THEN
+            PicComment(12345, 0, NIL);
+        bits.baseAddr := @clipBuf;
+        bits.rowBytes := SELF.rowBytes;
+        top := 0;
+        WHILE top < SELF.high DO
+            BEGIN
+            n := SIZEOF(clipBuf) DIV SELF.rowBytes;
+            IF n > SELF.high - top THEN
+                n := SELF.high - top;
+            FOR i := 1 TO n DO
+                XferLeft(POINTER(ORD(SELF.rows.At(top + i))),
+                         POINTER(ORD(@clipBuf) + ORD4(i - 1) * SELF.rowBytes), SELF.rowBytes);
+            SetRect(bits.bounds, 0, top, SELF.rowBytes * 8, top + n);
+            SetRect(srcRect, 0, top, SELF.wide, top + n);
+            SetLRect(dstLRect, 0, top, SELF.wide, top + n);
+            thePad.DrawLBits(bits, srcRect, dstLRect, srcCopy, NIL);
+            top := top + n;
+            END;
+    END;
+
+END;
+
+
 METHODS OF TPaintSelection;
 
     FUNCTION  {TPaintSelection.}CREATE{(object: TObject; itsHeap: THeap;
@@ -414,6 +496,7 @@ METHODS OF TPaintSelection;
       for the ToolKit }
     FUNCTION  {TPaintSelection.}NewCommand{(cmdNumber: TCmdNumber): TCommand};
     VAR command: INTEGER;
+        ready:  BOOLEAN;
 
         PROCEDURE Choose;
         BEGIN
@@ -429,13 +512,76 @@ METHODS OF TPaintSelection;
         ELSE
             BEGIN
             NewCommand := NIL;
-            IF started THEN
+            ready := started;
+            IF ready AND (command = editPaste) THEN
+                ready := SELF.GetClip;
+            IF ready THEN
                 BEGIN
                 paintView.InHost(Choose);
+                IF (command = editCut) OR (command = editCopy) THEN
+                    SELF.PutClip;
                 IF MPDirty THEN
                     SELF.MarkChanged;
                 END;
             END;
+    END;
+
+    { What MacPaint has just cut or copied goes on the Lisa's Clipboard. There
+      is no undoing that, as on the Macintosh }
+    PROCEDURE {TPaintSelection.}PutClip;
+    VAR bits:       BitMap;
+        lasso:      BOOLEAN;
+        clipSel:    TSelection;
+        heap:       THeap;
+        panel:      TPanel;
+        view:       TPaintClip;
+    BEGIN
+        IF MPClip(bits, lasso) THEN
+            BEGIN
+            clipboard.AboutToCut;
+            clipboard.BeginCut;
+            clipSel := clipboard.window.selectPanel.selection;
+            heap := clipSel.Heap;
+            panel := clipSel.panel;
+            PushFocus;
+            clipboard.window.Focus;
+            view := TPaintClip.CREATE(NIL, heap, panel, bits, lasso);
+            PopFocus;
+            clipSel := clipSel.FreedAndReplacedBy(
+                TSelection.CREATE(NIL, heap, view, paintKind, zeroLPt));
+            clipboard.EndCut;
+            clipboard.CommitCut;
+            MPClipDrop;
+            clipMine := TRUE;
+            END;
+    END;
+
+    { What is on the Lisa's Clipboard becomes MacPaint's scrap, unless it is
+      that already: FALSE, after telling the user, if there is no picture }
+    FUNCTION  {TPaintSelection.}GetClip{: BOOLEAN};
+    VAR pic: LONGINT;
+        good: BOOLEAN;
+    BEGIN
+        good := clipMine AND (clipboard.cuttingProcessID = myProcessID);
+        IF NOT good THEN
+            BEGIN
+            clipMine := FALSE;
+            { the picture is made when the document is left: this process may
+              have put there what another document of its had }
+            IF clipboard.cuttingProcessID = myProcessID THEN
+                clipboard.Publicize;
+            clipboard.Bind;
+            pic := ClipPicture;
+            IF pic <> 0 THEN
+                good := MPClipPut(pic);
+            clipboard.Unbind;
+            IF NOT good THEN
+                IF clipboard.hasView OR clipboard.hasPicture OR clipboard.hasUniversalText THEN
+                    process.Stop(phUnkClip)
+                ELSE
+                    process.Stop(phNoClip);
+            END;
+        GetClip := good;
     END;
 
     PROCEDURE {TPaintSelection.}IdleContinue{(centiSeconds: LONGINT)};

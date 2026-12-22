@@ -17,7 +17,8 @@ USES
     {$U PmM         } PmM,
     {$U QuickDraw   } QuickDraw,
     {$U FontMgr     } FontMgr,
-    {$U WM.Events   } Events;
+    {$U WM.Events   } Events,
+    {$U Scrap       } Scrap;
 
 { Where the mouse is, in the current port's coordinates }
 PROCEDURE MouseAt(VAR pt: Point);
@@ -38,6 +39,10 @@ CONST
     evOther = 4;
 FUNCTION  HostEvent(port: GrafPtr; area: Rect; VAR pt: Point; VAR ch: CHAR;
                     VAR shifted: BOOLEAN): INTEGER;
+
+{ The picture on the Lisa's Clipboard, which the ToolKit has bound: its
+  address, or 0 if there is none }
+FUNCTION  ClipPicture: LONGINT;
 
 { A private data segment of the process, of size bytes, at addr: FALSE if
   there is no memory for it. Only one: logical data segments 12 and on,
@@ -119,6 +124,15 @@ BEGIN
         { the next event may be another process's }
         LetOthersRun;
     HostEvent := kind;
+END;
+
+FUNCTION  ClipPicture{: LONGINT};
+VAR pic: PicHandle;
+BEGIN
+    ClipPicture := 0;
+    GetGrScrap(pic);
+    IF pic <> NIL THEN
+        ClipPicture := ORD(pic^);
 END;
 
 FUNCTION  Millis{: LONGINT};

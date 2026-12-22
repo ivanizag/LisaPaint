@@ -24,6 +24,10 @@ BEGIN
     GlueEvent(updateEvt, @myWind, 0);
 END;
 
+VAR clipBits: BitMap;           { what Cut or Copy takes, }
+    clipHandle: Handle;         { its bits, or NIL }
+    clipLasso: BOOLEAN;
+
 VAR docFile: Str255;         { the document, as a file of UMacTB's }
 
 FUNCTION  MPInit{(title: Str255): BOOLEAN};
@@ -63,6 +67,7 @@ END;
 FUNCTION  MPStart{(hasDoc: BOOLEAN): BOOLEAN};
 BEGIN
     MPStart := FALSE;
+    clipHandle := NIL;
     InitFonts;
     InitWindows;
     InitOnce;
@@ -227,6 +232,63 @@ BEGIN
         MenuCommand(sizeMenu, best);
 END;
 
+PROCEDURE MPClipDrop{};
+BEGIN
+    IF clipHandle <> NIL THEN
+        DisposHandle(clipHandle);
+    clipHandle := NIL;
+END;
+
+{ The selection, as CutOrCopy finds it: with the lasso, only what is in
+  the mask }
+PROCEDURE GrabClip;
+VAR r: Rect;
+BEGIN
+    MPClipDrop;
+    IF (selFlag OR maskFlag) AND SectRect(selRect, altBits.bounds, r) THEN
+        BEGIN
+        clipBits.bounds := r;
+        clipBits.rowBytes := ((r.right - r.left + 15) DIV 16) * 2;
+        clipHandle := MacNewHandle(LONGINT(clipBits.rowBytes) * (r.bottom - r.top));
+        IF clipHandle <> NIL THEN
+            BEGIN
+            clipBits.baseAddr := clipHandle^;
+            CopyBits(altBits, clipBits, r, r, srcCopy, NIL);
+            clipLasso := maskFlag;
+            IF maskFlag THEN
+                BEGIN
+                maskBits.baseAddr := POINTER(ORD(maskHandle^));
+                CopyBits(maskBits, clipBits, r, r, notSrcBic, NIL);
+                END;
+            END;
+        END;
+END;
+
+FUNCTION  MPClip{(VAR bits: BitMap; VAR lasso: BOOLEAN): BOOLEAN};
+BEGIN
+    MPClip := clipHandle <> NIL;
+    IF clipHandle <> NIL THEN
+        BEGIN
+        bits := clipBits;
+        lasso := clipLasso;
+        END;
+END;
+
+FUNCTION  MPClipPut{(addr: LONGINT): BOOLEAN};
+VAR pic: PicPtr;
+    size: LONGINT;
+BEGIN
+    MPClipPut := FALSE;
+    pic := POINTER(addr);
+    { its size is a word: up to 64K }
+    size := BitAnd(pic^.picSize, 65535);
+    IF (size > 10) AND NOT EmptyRect(pic^.picFrame) THEN
+        BEGIN
+        ScrapPicture(addr, size);
+        MPClipPut := InfoScrap^.scrapSize = size + 8;
+        END;
+END;
+
 PROCEDURE MPMenu{(menu, item: INTEGER)};
 VAR enabled, checked: BOOLEAN;
 BEGIN
@@ -236,6 +298,8 @@ BEGIN
     MPItemState(menu, item, enabled, checked);
     IF enabled THEN
         BEGIN
+        IF (menu = editMenu) AND ((item = cutItem) OR (item = copyItem)) THEN
+            GrabClip;
         MenuCommand(menu, item);
         IF menu = fontMenu THEN
             FitSize;
