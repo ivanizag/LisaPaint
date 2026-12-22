@@ -14,11 +14,69 @@ $-#BOOT-TK/PABC
 1
 $-#BOOT-TK/PABC~File/Print
 
-2
-$-#BOOT-TK/PABC~Edit
+; MacPaint's menus. A command's number is 1000 times MacPaint's own number
+; for the menu, plus its number for the item (UPaint's CanDoCommand and
+; NewCommand); Clear is the ToolKit's 208, which the Clear key gives too
 
-3
-$-#BOOT-TK/PABC~Page Layout
+2
+Edit
+Undo/Z#3001
+-
+Cut/X#3003
+Copy/C#3004
+Paste/V#3005
+Clear#208
+-
+Invert#3008
+Fill#3009
+Trace Edges/E#3010
+Flip Horizontal#3011
+Flip Vertical#3012
+Rotate#3013
+
+4
+Goodies
+Grid#4001
+FatBits#4002
+Show Page#4003
+Edit Pattern#4004
+Brush Shape#4005
+Brush Mirrors#4006
+Introduction#4007
+Short Cuts#4008
+
+; the Lisa's fonts, as UMacTB's FontName has them
+5
+Font
+Modern#5001
+Classic#5002
+Modern Monospaced#5003
+Classic Monospaced#5004
+
+6
+FontSize
+9 point#6001
+10#6002
+12#6003
+14#6004
+18#6005
+24#6006
+36#6007
+48#6008
+72#6009
+
+7
+Style
+Plain/P#7001
+Bold/B\B#7002
+Italic/I\I#7003
+Underline/U\_#7004
+Outline/O#7005
+Shadow/S#7006
+-
+Align Left/L#7008
+Align Middle/M#7009
+Align Right/R#7010
 
 99
 $-#BOOT-TK/PABC~Debug

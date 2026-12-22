@@ -23,6 +23,14 @@ stays as it is. What changes:
   ShieldWindow, HideCursor and ShowCursor are routines that return at once
   (at the end of the file), and AntsToScrn does not look at the cursor's
   rectangle, the Macintosh's CrsrRect.
+- CalcEdges put its buffer of a row where it had just saved its caller's
+  registers, and gave them back overwritten: MacPaint's Pascal kept nothing
+  in them, but the ToolKit does, and the tool failed. The buffer is in the
+  space that its LINK makes for it.
+- PixelTrue set the low word of D1 and indexed with all of it: with
+  something left in the high word it read far from the bitmap, which the
+  Macintosh let pass, but not the Lisa's memory protection. It indexes with
+  the word.
 """
 import re
 import sys
@@ -124,6 +132,22 @@ def fat(lines):
     return out
 
 
+def edges(lines):
+    """CalcEdges with its buffer in its stack frame, below A6, and not over
+    the registers it saved"""
+    at = [i for i, l in enumerate(lines) if re.search(r'MOVE\.L\s+SP,A2', l, re.I)]
+    assert len(at) == 1
+    lines = list(lines)
+    lines[at[0]] = re.sub(r'MOVE\.L\s+SP,A2 ', 'LEA      -ROW(A6),A2', lines[at[0]])
+    return lines
+
+
+def pixel(lines):
+    """PixelTrue indexing with the word of D1 that it sets"""
+    assert sum('0(A1,D1.L)' in l for l in lines) == 1
+    return [l.replace('0(A1,D1.L)', '0(A1,D1.W)') for l in lines]
+
+
 def main(src, dst):
     raw = open(src, 'rb').read().decode('mac_roman')
     lines = raw.replace('\r\n', '\r').replace('\n', '\r').split('\r')
@@ -143,6 +167,10 @@ def main(src, dst):
         kept.add(name)
         if name == 'AntsToScrn':
             body = ants(body)
+        if name == 'CalcEdges':
+            body = edges(body)
+        if name == 'PixelTrue':
+            body = pixel(body)
         if name == 'FatToScrn':
             body = fat(body)
         if pending_seg is not None:

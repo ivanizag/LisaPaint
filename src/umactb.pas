@@ -156,6 +156,7 @@ VAR
     hostPort:       GrafPtr;
     hostOffset:     Point;
     hostLive:       BOOLEAN;
+    hostCursor:     BOOLEAN;    { MacPaint may set the cursor }
 
   { what MacPaint's menus say: checked and enabled items }
     shimMenus:       ARRAY [1..8] OF MenuHandle;
@@ -271,6 +272,7 @@ PROCEDURE GetFNum(name: Str255; VAR fontNum: INTEGER);
 FUNCTION  RealFont(fontNum, size: INTEGER): BOOLEAN;
 PROCEDURE SetFontLock(lock: BOOLEAN);
 PROCEDURE MacTextFont(font: INTEGER);
+PROCEDURE MacTextSize(size: INTEGER);
 PROCEDURE MacDrawChar(ch: CHAR);
 FUNCTION  MacCharWidth(ch: CHAR): INTEGER;
 FUNCTION  GetResource(theType: ResType; id: INTEGER): Handle;
@@ -346,12 +348,14 @@ CONST
                                   screen as the window shows it }
     heapStart   = 90496;        { after that }
     maxHandles  = 200;
-    maxFiles    = 4;
+    maxFiles    = 5;            { the document, Paint1, Paint2, the scrap, one more }
     eofErr      = -39;
     fnfErr      = -43;
     dupFNErr    = -48;
     tooManyErr  = -42;
     paintFontNum = 249;
+    nFonts      = 4;            { the fonts of the Font menu: }
+    fontBase    = 200;          { their numbers for MacPaint are 201 and on }
 
 TYPE
     LongPtr = ^LONGINT;
@@ -377,6 +381,8 @@ VAR
     lastMemErr: INTEGER;
     paintPorts: ARRAY [1..4] OF GrafPtr;  { the ports whose font is MacPaint's own, 249 }
     nPaintPorts: INTEGER;
+    curFamily:  INTEGER;        { the font MacPaint chose of the Font menu's, 1 and on }
+    familyPort: GrafPtr;        { and its port, or NIL }
     cursors:    ARRAY [1..4] OF Handle;  { GetCursor's }
     glyphOf:    ARRAY [0..255] OF INTEGER;      { font 249: which glyph a char is, or 0 }
     glyphs:     ARRAY [1..maxGlyphs] OF Bits16;
@@ -595,6 +601,7 @@ BEGIN
     pressPending := FALSE;
     macReady := FALSE;
     hostLive := FALSE;
+    hostCursor := TRUE;
     hostPort := NIL;
     nWindows := 0;
     nControls := 0;
@@ -807,9 +814,39 @@ END;
 { ---------------------------------------------------------- events }
 
 FUNCTION  GetNextEvent{(mask: INTEGER; VAR event: EventRecord): BOOLEAN};
+VAR area: Rect;
+    pt: Point;
+    ch: CHAR;
+    shifted: BOOLEAN;
+    kind: INTEGER;
 BEGIN
+    { The polygons' loop waits here, which any key ends: what is not for
+      MacPaint is a key to it, so that it ends and the ToolKit gets the event }
+    kind := evOther;
+    ch := CHR(0);
+    shifted := FALSE;
+    SetPt(pt, 0, 0);
+    IF hostLive THEN
+        BEGIN
+        area := screenArea;
+        OffsetRect(area, hostOffset.h, hostOffset.v);
+        kind := HostEvent(hostPort, area, pt, ch, shifted);
+        END;
     event.what := nullEvent;
-    GetNextEvent := FALSE;
+    CASE kind OF
+        evPress: event.what := mouseDown;
+        evLift:  event.what := mouseUp;
+        evKey, evOther: event.what := keyDown;
+        OTHERWISE
+        END;
+    event.message := ORD(ch);
+    event.when := TickCount;
+    event.where.h := pt.h - hostOffset.h;
+    event.where.v := pt.v - hostOffset.v;
+    event.modifiers := 0;
+    IF shifted THEN
+        event.modifiers := shiftKey;
+    GetNextEvent := kind <> evNone;
 END;
 
 PROCEDURE FlushEvents{(mask, stopMask: INTEGER)};   BEGIN END;
@@ -976,13 +1013,13 @@ PROCEDURE MacShieldCursor{(shieldRect: Rect; offset: Point)};  BEGIN END;
 
 PROCEDURE MacSetCursor{(crsr: Cursor)};
 BEGIN
-    IF hostLive THEN
+    IF hostLive AND hostCursor THEN
         SetCursor(crsr);
 END;
 
 PROCEDURE MacInitCursor;
 BEGIN
-    IF hostLive THEN
+    IF hostLive AND hostCursor THEN
         InitCursor;
 END;
 
@@ -1057,9 +1094,10 @@ PROCEDURE MacInsertMenu{(m: MenuHandle; beforeID: INTEGER)};  BEGIN END;
 PROCEDURE MacDrawMenuBar;                                      BEGIN END;
 PROCEDURE AddResMenu{(m: MenuHandle; theType: ResType)};    BEGIN END;
 
+{ MacPaint asks it of the Font menu only }
 FUNCTION  CountMItems{(m: MenuHandle): INTEGER};
 BEGIN
-    CountMItems := 1;
+    CountMItems := nFonts;
 END;
 
 PROCEDURE SetBit(VAR flags: LONGINT; item: INTEGER; on: BOOLEAN);
@@ -1094,9 +1132,24 @@ FUNCTION  MacMenuSelect{(pt: Point): LONGINT};         BEGIN MacMenuSelect := 0;
 FUNCTION  MacMenuKey{(ch: CHAR): LONGINT};             BEGIN MacMenuKey := 0; END;
 PROCEDURE MySetItemStyle{(menu: MenuHandle; item: INTEGER; txFace: INTEGER)};  BEGIN END;
 
+{ The Lisa's fonts: MacPaint's Font menu, as the phrase file has it. A
+  family of the Lisa's has a font for each size }
+PROCEDURE FontName(n: INTEGER; VAR name: Str63);
+BEGIN
+    CASE n OF
+        1: name := 'Modern';
+        2: name := 'Classic';
+        3: name := 'Modern Monospaced';
+        4: name := 'Classic Monospaced';
+        OTHERWISE
+            name := '';
+        END;
+END;
+
 PROCEDURE MyGetItem{(menu: MenuHandle; item: INTEGER; VAR itemString: Str255)};
 BEGIN
-    itemString := 'Lisa';
+    { of the Font menu, the only one MacPaint asks for }
+    FontName(item, itemString);
 END;
 
 
@@ -1134,9 +1187,85 @@ BEGIN
         IF paintPorts[i] = thePort THEN
             InPaintFont := TRUE;
 END;
-PROCEDURE GetFontName{(fontNum: INTEGER; VAR name: Str255)};  BEGIN name := 'Lisa'; END;
-PROCEDURE GetFNum{(name: Str255; VAR fontNum: INTEGER)};      BEGIN fontNum := 1; END;
-FUNCTION  RealFont{(fontNum, size: INTEGER): BOOLEAN};        BEGIN RealFont := TRUE; END;
+
+{ The Lisa's font (the Font Manager's number) of a family and a size in
+  points, or 0 if there is none. The 9 points are the Lisa's 15 pitch, of
+  8 points }
+FUNCTION  LisaFont(family, size: INTEGER): INTEGER;
+VAR f: INTEGER;
+BEGIN
+    f := 0;
+    CASE family OF
+        1: BEGIN
+           IF size = 12 THEN f := 4;
+           IF size = 14 THEN f := 15;
+           IF size = 18 THEN f := 5;
+           IF size = 24 THEN f := 6;
+           END;
+        2: BEGIN
+           IF size = 12 THEN f := 10;
+           IF size = 14 THEN f := 16;
+           IF size = 18 THEN f := 11;
+           IF size = 24 THEN f := 12;
+           END;
+        3: BEGIN
+           IF size = 9 THEN f := 7;
+           IF size = 10 THEN f := 8;
+           IF size = 12 THEN f := 9;
+           END;
+        4: BEGIN
+           IF size = 10 THEN f := 13;
+           IF size = 12 THEN f := 14;
+           END;
+        OTHERWISE
+        END;
+    LisaFont := f;
+END;
+
+{ The application font, 1, is the first of the menu }
+PROCEDURE GetFontName{(fontNum: INTEGER; VAR name: Str255)};
+VAR s: Str63;
+BEGIN
+    FontName(1, s);
+    name := s;
+END;
+
+PROCEDURE GetFNum{(name: Str255; VAR fontNum: INTEGER)};
+VAR i: INTEGER;
+    s: Str63;
+BEGIN
+    fontNum := fontBase + 1;
+    FOR i := 1 TO nFonts DO
+        BEGIN
+        FontName(i, s);
+        IF s = name THEN
+            fontNum := fontBase + i;
+        END;
+END;
+
+FUNCTION  RealFont{(fontNum, size: INTEGER): BOOLEAN};
+BEGIN
+    RealFont := LisaFont(fontNum - fontBase, size) <> 0;
+END;
+
+{ The current port's font, of the family chosen: at 12 points, which all
+  the families have, if there is none of the port's size }
+PROCEDURE UseFamily;
+VAR f: INTEGER;
+BEGIN
+    f := LisaFont(curFamily, thePort^.txSize);
+    IF f = 0 THEN
+        f := LisaFont(curFamily, 12);
+    TextFont(f);
+END;
+
+PROCEDURE MacTextSize{(size: INTEGER)};
+BEGIN
+    TextSize(size);
+    IF familyPort = thePort THEN
+        UseFamily;
+END;
+
 PROCEDURE SetFontLock{(lock: BOOLEAN)};         BEGIN END;
 
 PROCEDURE MacTextFont{(font: INTEGER)};
@@ -1152,7 +1281,15 @@ BEGIN
             END
         ELSE
             i := i + 1;
-    IF font = paintFontNum THEN
+    IF familyPort = thePort THEN
+        familyPort := NIL;
+    IF (font > fontBase) AND (font <= fontBase + nFonts) THEN
+        BEGIN
+        curFamily := font - fontBase;
+        familyPort := thePort;
+        UseFamily;
+        END
+    ELSE IF font = paintFontNum THEN
         BEGIN
         IF nPaintPorts < 4 THEN
             BEGIN
@@ -1225,6 +1362,8 @@ PROCEDURE InitFonts;
 VAR i: INTEGER;
 BEGIN
     nPaintPorts := 0;
+    curFamily := 1;
+    familyPort := NIL;
     nGlyphs := 0;
     FOR i := 0 TO 255 DO
         glyphOf[i] := 0;
@@ -1401,19 +1540,37 @@ END;
 
 { ---------------------------------------------------------- the scrap }
 
-FUNCTION  ZeroScrap{: LONGINT};     BEGIN ZeroScrap := 0; scrap.scrapSize := 0; END;
+{ The scrap is a file in memory, which MacPaint writes and reads itself:
+  a type, a length and the data. It has pictures only, MacPaint's own: it
+  is not the Lisa's Clipboard, and goes when the document is put away }
+
+FUNCTION  ZeroScrap{: LONGINT};
+VAR result: INTEGER;
+BEGIN
+    scrapName := 'LisaPaint scrap';
+    scrap.scrapSize := 0;
+    result := DeleteFile(0, 0, scrapName);
+    ZeroScrap := MacCreateFile(0, 0, scrapName);
+END;
+
 FUNCTION  UnloadScrap{: LONGINT};   BEGIN UnloadScrap := 0; END;
 
 FUNCTION  InfoScrap{: pScrapStuff};
 BEGIN
-    scrapName := 'Clipboard';
+    scrapName := 'LisaPaint scrap';
     scrap.scrapName := @scrapName;
     InfoScrap := @scrap;
 END;
 
 FUNCTION  MacGetScrap{(h: Handle; theType: ResType; VAR offset: LONGINT): LONGINT};
 BEGIN
-    MacGetScrap := -102;           { noTypeErr: nothing in the scrap }
+    IF (theType = 'PICT') AND (scrap.scrapSize > 8) THEN
+        BEGIN
+        offset := 8;
+        MacGetScrap := scrap.scrapSize - 8;
+        END
+    ELSE
+        MacGetScrap := -102;        { noTypeErr }
 END;
 
 FUNCTION  MacPutScrap{(length: LONGINT; theType: ResType; source: Ptr): LONGINT};

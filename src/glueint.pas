@@ -43,11 +43,18 @@ PROCEDURE MPMouseDown(h, v: INTEGER; modifiers: INTEGER);
 { A key }
 PROCEDURE MPKey(ch: CHAR; modifiers: INTEGER);
 
-{ Item item of MacPaint's menu menu }
+{ Item item of MacPaint's menu menu. Nothing if it is not enabled }
 PROCEDURE MPMenu(menu, item: INTEGER);
+
+{ Has MacPaint enable the items of its menus, for MPItemState }
+PROCEDURE MPReady;
 
 { Whether item item of menu menu is enabled and checked }
 PROCEDURE MPItemState(menu, item: INTEGER; VAR enabled, checked: BOOLEAN);
+
+{ While nothing happens: the caret blinks, and the edges of a selection
+  move }
+PROCEDURE MPIdle;
 
 { Copies what has changed of MacPaint's screen to the window MPHost gave }
 PROCEDURE MPShowAll;

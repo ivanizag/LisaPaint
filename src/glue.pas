@@ -94,13 +94,25 @@ BEGIN
     result := DeleteFile(0, 0, docFile);
 END;
 
+{ As ProcessTheEvent does before an event: no caret on the screen, and
+  no moving edges of a selection in the page }
+PROCEDURE Settle;
+BEGIN
+    SetPort(@myWind);
+    IF caretState THEN
+        InvertCaret;
+    KillEdges;
+END;
+
+PROCEDURE Track; FORWARD;
+
 FUNCTION  MPSave{: LONGINT};
 VAR fileDate, fileSize: LONGINT;
 BEGIN
     MPSave := -1;
     { as MacPaint's File menu does: the last thing painted is only in the
       undo buffer until then }
-    SetPort(@myWind);
+    Settle;
     KillStuff;
     AcceptEdits;
     IF SaveDoc(FALSE) THEN
@@ -147,6 +159,9 @@ BEGIN
     theEvent.where.h := h;
     theEvent.where.v := v;
     theEvent.modifiers := modifiers;
+    { whether the press is in the selection, which it drags then }
+    MacDownStart(h, v);
+    Track;
     MacDownStart(h, v);
     ProcessTheEvent;
     MacDownEnd;
@@ -163,22 +178,74 @@ BEGIN
     ProcessTheEvent;
 END;
 
-PROCEDURE MPMenu{(menu, item: INTEGER)};
+PROCEDURE MPReady;
 BEGIN
     CheckMenus;
-    MenuCommand(menu, item);
 END;
 
 PROCEDURE MPItemState{(menu, item: INTEGER; VAR enabled, checked: BOOLEAN)};
 BEGIN
-    enabled := TRUE;
+    enabled := FALSE;
     checked := FALSE;
-    IF (menu >= 1) AND (menu <= 8) THEN
-        IF shimMenus[menu] <> NIL THEN
-            BEGIN
-            enabled := BitTst(@shimMenus[menu]^^.enableFlags, 31 - item);
-            checked := BitTst(@shimMenus[menu]^^.checks, 31 - item);
-            END;
+    IF (menu >= firstMenu) AND (menu <= lastMenu) THEN
+        BEGIN
+        enabled := BitTst(@myMenus[menu]^^.enableFlags, 31 - item);
+        checked := BitTst(@myMenus[menu]^^.checks, 31 - item);
+        { these need dialogs, or events of their own, which UMacTB does not
+          have yet }
+        IF (menu = aidsMenu) AND (item >= pageItem) THEN
+            enabled := FALSE;
+        { the Macintosh stretched a font to the sizes it lacked; the Lisa
+          does not }
+        IF menu = sizeMenu THEN
+            enabled := enabled AND RealFont(theFontID, fontSizes[item]);
+        END;
+END;
+
+{ The size of the font that is nearest to the one chosen }
+PROCEDURE FitSize;
+VAR i, best: INTEGER;
+BEGIN
+    best := 0;
+    FOR i := firstSize TO lastSize DO
+        IF RealFont(theFontID, fontSizes[i]) THEN
+            IF best = 0 THEN
+                best := i
+            ELSE IF ABS(fontSizes[i] - fontSizes[theFontSize])
+                    < ABS(fontSizes[best] - fontSizes[theFontSize]) THEN
+                best := i;
+    IF (best <> 0) AND (best <> theFontSize) THEN
+        MenuCommand(sizeMenu, best);
+END;
+
+PROCEDURE MPMenu{(menu, item: INTEGER)};
+VAR enabled, checked: BOOLEAN;
+BEGIN
+    Settle;
+    CheckMenus;
+    MPItemState(menu, item, enabled, checked);
+    IF enabled THEN
+        BEGIN
+        MenuCommand(menu, item);
+        IF menu = fontMenu THEN
+            FitSize;
+        END;
+END;
+
+{ MacPaint's TrackCursor, which its main program called between events. It
+  does not set the cursor here: the ToolKit has it }
+PROCEDURE Track;
+BEGIN
+    hostCursor := FALSE;
+    TrackCursor;
+    hostCursor := TRUE;
+    cursorFlag := TRUE;
+END;
+
+PROCEDURE MPIdle;
+BEGIN
+    IF textFlag OR selFlag OR maskFlag THEN
+        Track;
 END;
 
 PROCEDURE MPShowAll{};

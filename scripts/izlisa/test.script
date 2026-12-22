@@ -2,7 +2,7 @@ idle=1800,100000
 disk=LisaPaint.dc42 600 idle=600,20000 png=test-insert.png
 dclick=180,340 idle=600,30000 png=test-diskette.png
 dclick=70,62 idle=600,30000 png=test-paper.png
-dclick=36,52 idle=600,60000 png=test-open.png
+dclick=36,52 idle=600,4000 png=test-open.png
 drag=150,110,400,110 300 idle=300,5000 drag=400,110,400,260 300 idle=300,5000
 drag=400,260,150,260 300 idle=300,5000 drag=150,260,150,110 300 idle=300,5000
 drag=150,110,400,260 300 idle=300,5000 drag=400,110,150,260 300 idle=300,5000
@@ -10,7 +10,7 @@ click=30,164 60 idle=300,5000 drag=200,150,350,220 300 idle=300,5000
 click=30,208 60 idle=300,5000 drag=230,170,320,200 300 idle=300,5000
 png=test-paint.png
 click=300,316 60 idle=300,5000 click=57,164 60 idle=300,5000 drag=410,225,470,275 300 idle=300,5000 png=test-pattern.png
-drag=100,8,136,67 idle=600,60000 idle=600,60000 idle=600,60000 png=test-putaway.png
-dclick=36,52 idle=600,60000 idle=600,60000 idle=600,60000
+drag=100,8,136,67 idle=600,4000 idle=600,4000 idle=600,4000 png=test-putaway.png
+dclick=36,52 idle=600,4000 idle=600,4000 idle=600,4000
 png=test-reopen.png
-drag=100,8,136,67 idle=600,60000 idle=600,60000 idle=600,60000 dclick=185,62 idle=600,60000 idle=600,60000 png=test-tool.png
+drag=100,8,136,67 idle=600,4000 idle=600,4000 idle=600,4000 dclick=185,62 idle=600,4000 idle=600,4000 png=test-tool.png

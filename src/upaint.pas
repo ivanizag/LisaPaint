@@ -27,6 +27,9 @@ CONST
     paintKind    = 1;           { the panel's selection: MacPaint has the mouse }
     blockBytes   = 512;         { the document is kept in blocks of 512 bytes, }
     arrayBlocks  = 48;          { 48 in each TArray: a heap object must be under 32K }
+    menuCommands = 1000;        { a command of MacPaint's: 1000 * its menu + its item }
+    editUndo     = 3001;        { Undo, the first of them in the menus }
+    editClear    = 3006;        { Clear, which is the ToolKit's uClear }
     maxArrays    = 3;           { 72K: a MacPaint document is 53K at most }
 
 TYPE
@@ -61,6 +64,7 @@ TYPE
         FUNCTION  {TPaintView.}CREATE(object: TObject; itsHeap: THeap; itsPanel: TPanel): TPaintView;
         PROCEDURE {TPaintView.}Draw; OVERRIDE;
         PROCEDURE {TPaintView.}ShowAll;
+        PROCEDURE {TPaintView.}InHost(PROCEDURE Act);
         PROCEDURE {TPaintView.}StoreDoc;
         PROCEDURE {TPaintView.}StartPaint;
         END;
@@ -69,6 +73,15 @@ TYPE
         FUNCTION  {TPaintSelection.}CREATE(object: TObject; itsHeap: THeap;
                                           itsView: TPaintView): TPaintSelection;
         PROCEDURE {TPaintSelection.}MousePress(mouseLPt: LPoint); OVERRIDE;
+        FUNCTION  {TPaintSelection.}CanDoCommand(cmdNumber: TCmdNumber;
+                                                VAR checkIt: BOOLEAN): BOOLEAN; OVERRIDE;
+        FUNCTION  {TPaintSelection.}NewCommand(cmdNumber: TCmdNumber): TCommand; OVERRIDE;
+        PROCEDURE {TPaintSelection.}IdleContinue(centiSeconds: LONGINT); OVERRIDE;
+        PROCEDURE {TPaintSelection.}TypeKey(ch: CHAR);
+        PROCEDURE {TPaintSelection.}KeyChar(ch: CHAR); OVERRIDE;
+        PROCEDURE {TPaintSelection.}KeyBack(fWord: BOOLEAN); OVERRIDE;
+        PROCEDURE {TPaintSelection.}KeyReturn; OVERRIDE;
+        PROCEDURE {TPaintSelection.}KeyEnter(dh, dv: INTEGER); OVERRIDE;
         END;
 
 
@@ -302,6 +315,27 @@ METHODS OF TPaintView;
         SELF.panel.OnAllPadsDo(DrawOnThePad);
     END;
 
+    { Does Act, which calls MacPaint, with MacPaint's screen in the window:
+      then shows what it drew }
+    PROCEDURE {TPaintView.}InHost{(PROCEDURE Act)};
+
+        PROCEDURE ActOnThePad;
+        VAR origin: Point;
+            port:   GrafPtr;
+        BEGIN
+            thePad.LPtToPt(zeroLPt, origin);
+            GetPort(port);
+            MPHost(port, origin.h, origin.v);
+            Act;
+            MPShowAll;
+            MPHost(NIL, 0, 0);
+            SetPort(port);
+        END;
+
+    BEGIN
+        SELF.panel.OnAllPadsDo(ActOnThePad);
+    END;
+
 END;
 
 
@@ -339,6 +373,112 @@ METHODS OF TPaintSelection;
             SetPort(port);
             pad.Focus;
             END;
+    END;
+
+    { MacPaint's menus: it says which items can be chosen, and are checked.
+      The ToolKit asks for every item before a menu is shown, Undo first of
+      MacPaint's }
+    FUNCTION  {TPaintSelection.}CanDoCommand{(cmdNumber: TCmdNumber;
+                                             VAR checkIt: BOOLEAN): BOOLEAN};
+    VAR enabled, checked: BOOLEAN;
+        command: INTEGER;
+    BEGIN
+        command := cmdNumber;
+        IF command = uClear THEN
+            command := editClear;
+        IF command < menuCommands THEN
+            CanDoCommand := SUPERSELF.CanDoCommand(cmdNumber, checkIt)
+        ELSE IF NOT started THEN
+            CanDoCommand := FALSE
+        ELSE
+            BEGIN
+            { Clear may be asked for alone, by the Clear key }
+            IF (command = editUndo) OR (command = editClear) THEN
+                MPReady;
+            MPItemState(command DIV menuCommands, command MOD menuCommands, enabled, checked);
+            checkIt := checked;
+            CanDoCommand := enabled;
+            END;
+    END;
+
+    { MacPaint does its commands itself, and undoes them: there is no TCommand
+      for the ToolKit }
+    FUNCTION  {TPaintSelection.}NewCommand{(cmdNumber: TCmdNumber): TCommand};
+    VAR command: INTEGER;
+
+        PROCEDURE Choose;
+        BEGIN
+            MPMenu(command DIV menuCommands, command MOD menuCommands);
+        END;
+
+    BEGIN
+        command := cmdNumber;
+        IF command = uClear THEN
+            command := editClear;
+        IF command < menuCommands THEN
+            NewCommand := SUPERSELF.NewCommand(cmdNumber)
+        ELSE
+            BEGIN
+            NewCommand := NIL;
+            IF started THEN
+                BEGIN
+                paintView.InHost(Choose);
+                IF MPDirty THEN
+                    SELF.MarkChanged;
+                END;
+            END;
+    END;
+
+    PROCEDURE {TPaintSelection.}IdleContinue{(centiSeconds: LONGINT)};
+
+        PROCEDURE Idle;
+        BEGIN
+            MPIdle;
+        END;
+
+    BEGIN
+        SUPERSELF.IdleContinue(centiSeconds);
+        IF started THEN
+            IF SELF.window.IsActive THEN
+                paintView.InHost(Idle);
+    END;
+
+    PROCEDURE {TPaintSelection.}TypeKey{(ch: CHAR)};
+
+        PROCEDURE Press;
+        BEGIN
+            MPKey(ch, 0);
+        END;
+
+    BEGIN
+        IF started THEN
+            BEGIN
+            paintView.InHost(Press);
+            IF MPDirty THEN
+                SELF.MarkChanged;
+            END;
+    END;
+
+    PROCEDURE {TPaintSelection.}KeyChar{(ch: CHAR)};
+    BEGIN
+        SELF.TypeKey(ch);
+    END;
+
+    PROCEDURE {TPaintSelection.}KeyBack{(fWord: BOOLEAN)};
+    BEGIN
+        SELF.TypeKey(CHR(8));
+    END;
+
+    PROCEDURE {TPaintSelection.}KeyReturn;
+    BEGIN
+        SELF.TypeKey(CHR(13));
+    END;
+
+    { Enter; the arrows, which are the ToolKit's KeyEnter too, do nothing }
+    PROCEDURE {TPaintSelection.}KeyEnter{(dh, dv: INTEGER)};
+    BEGIN
+        IF (dh = 0) AND (dv = 0) THEN
+            SELF.TypeKey(CHR(3));
     END;
 
 END;

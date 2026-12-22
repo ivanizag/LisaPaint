@@ -24,8 +24,9 @@ What changes, and nothing else:
 - mainBuf and altBuf, the two window buffers, are in UMacTB's data
   segment, not in the global variables: @mainBuf is mainBufP and @altBuf
   is altBufP.
-- TextFont, DrawChar and CharWidth are UMacTB's MacTextFont, MacDrawChar
-  and MacCharWidth, which draw MacPaint's own font, 249, the tool palette.
+- TextFont, TextSize, DrawChar and CharWidth are UMacTB's MacTextFont,
+  MacTextSize, MacDrawChar and MacCharWidth, which draw MacPaint's own font,
+  249, the tool palette, and choose the Lisa's fonts by family and size.
 - SetCursor, InitCursor, HideCursor, ShowCursor and ObscureCursor are
   UMacTB's Mac... ones, which leave the cursor to the ToolKit except while
   MacPaint follows the mouse.
@@ -85,6 +86,7 @@ RENAMES = [
     (r'@mainBuf\b', 'mainBufP'),
     (r'@altBuf\b', 'altBufP'),
     (r'\bTextFont\s*\(', 'MacTextFont('),
+    (r'\bTextSize\s*\(', 'MacTextSize('),
     (r'\bDrawChar\s*\(', 'MacDrawChar('),
     (r'\bCharWidth\s*\(', 'MacCharWidth('),
     (r'\bSetCursor\s*\(', 'MacSetCursor('),

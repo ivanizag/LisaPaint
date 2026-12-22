@@ -25,6 +25,20 @@ PROCEDURE MouseAt(VAR pt: Point);
 { TRUE while the button is still down since it was pressed }
 FUNCTION  MouseStillDown: BOOLEAN;
 
+{ The next event, for a loop of MacPaint's that waits for one: evNone, or a
+  press at a point of area, a release or a key, which it takes from the
+  queue. Any other is the ToolKit's (a press elsewhere, an Apple key, the
+  window's own events): it stays in the queue, and the answer is evOther, as
+  it is when the tool is not active: the loop must end. port's coordinates }
+CONST
+    evNone  = 0;
+    evPress = 1;
+    evLift  = 2;
+    evKey   = 3;
+    evOther = 4;
+FUNCTION  HostEvent(port: GrafPtr; area: Rect; VAR pt: Point; VAR ch: CHAR;
+                    VAR shifted: BOOLEAN): INTEGER;
+
 { A private data segment of the process, of size bytes, at addr: FALSE if
   there is no memory for it. Only one: logical data segments 12 and on,
   which the ToolKit leaves free. QuickDraw hangs copying from such a
@@ -61,6 +75,50 @@ END;
 FUNCTION  MouseStillDown{: BOOLEAN};
 BEGIN
     MouseStillDown := StillDown;
+END;
+
+FUNCTION  HostEvent{(port: GrafPtr; area: Rect; VAR pt: Point; VAR ch: CHAR;
+                    VAR shifted: BOOLEAN): INTEGER};
+VAR event: EventRecord;
+    savePort: GrafPtr;
+    kind: INTEGER;
+BEGIN
+    kind := evNone;
+    IF NOT ImActive THEN
+        kind := evOther
+    ELSE IF PeekEvent(event) THEN
+        BEGIN
+        { where it was: from the coordinates of the event's window to port's }
+        pt := event.where;
+        GetPort(savePort);
+        IF event.who <> NIL THEN
+            BEGIN
+            SetPort(event.who);
+            LocalToGlobal(pt);
+            END;
+        SetPort(port);
+        GlobalToLocal(pt);
+        SetPort(savePort);
+        ch := event.ascii;
+        shifted := event.shiftKey;
+        kind := evOther;
+        IF event.what = buttonUp THEN
+            kind := evLift
+        ELSE IF event.what = buttonDown THEN
+            BEGIN
+            IF (event.who = activeFolder) AND PtInRect(pt, area) THEN
+                kind := evPress;
+            END
+        ELSE IF event.what = keyDown THEN
+            IF NOT event.appleKey THEN
+                kind := evKey;
+        IF kind <> evOther THEN
+            GetEvent(event);
+        END
+    ELSE
+        { the next event may be another process's }
+        LetOthersRun;
+    HostEvent := kind;
 END;
 
 FUNCTION  Millis{: LONGINT};

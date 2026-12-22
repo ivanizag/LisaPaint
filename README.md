@@ -39,6 +39,7 @@ Found along the way:
     make            # out/LisaPaint.dc42
     make test       # opens it, paints, scrolls, puts it away, reopens:
                     # out/work/test-*.png, out/test.png
+    make test-menus # chooses from MacPaint's menus: out/work/menus-*.png
 
 The same requirements as ehBasicLisa. The scripts in `scripts/host` are
 ehBasicLisa's.
@@ -187,6 +188,53 @@ Found along the way:
   displaying LisaPaint". Documents to keep are torn off LisaPaint Paper.
   The test opens the tool's icon last.
 
+## Step 6: MacPaint's menus (done)
+
+![step 6](doc/step6.png)
+
+- **The menus** are in the phrase file: Edit, Goodies, Font, FontSize and
+  Style, with MacPaint's items and Apple-key equivalents. A command's
+  number is 1000 times MacPaint's menu plus its item. The selection's
+  `CanDoCommand` asks MacPaint what is enabled and checked (its
+  `CheckMenus`), and `NewCommand` has it do the command (`MenuCommand`).
+  Undo is MacPaint's too, not the ToolKit's.
+- **Dimmed for now:** Show Page, Edit Pattern, Brush Shape and Brush
+  Mirrors need dialogs or events that UMacTB does not have; the pictures of
+  Introduction and Short Cuts are not in MacPaint's release.
+- **Cut, Copy and Paste** work within a document, with the marquee and with
+  the lasso, through a scrap in memory. It is not the Lisa's Clipboard yet,
+  and is lost when the document is put away.
+- **Fonts** are the Lisa's: Modern and Classic, and their monospaced
+  versions. The Lisa has a font for each size and does not stretch them, so
+  FontSize dims the sizes a font does not have, and choosing a font takes
+  the nearest size it has.
+- **Typing** works with the text tool, and the Clear and Backspace keys
+  clear a selection.
+- **While nothing happens** the ToolKit's `IdleContinue` calls MacPaint's
+  `TrackCursor`: the caret blinks, the edges of a selection move, and a
+  press inside a selection drags it.
+
+Found along the way: two faults in MacPaint's assembly language, which the
+Macintosh let pass. `macpaint2lisa.py` mends both.
+
+- **`PixelTrue`** set the low word of a register and indexed with all of it.
+  With something left in the high word it read far from the bitmap, and the
+  Lisa's memory protection stopped the tool. The lasso, the paint bucket and
+  the pencil use it.
+- **`CalcEdges`** put its buffer over the registers it had just saved, and
+  gave its caller back something else.
+- Reading a trace: switch the Lisa off (`power` in the script) before
+  `lisaget.py`, or the last lines may not be on the disk.
+
+## Step 7: polygons (done)
+
+The polygon tools stopped LisaPaint for good: between clicks `PolyLine` waits
+for events from `GetNextEvent`, and UMacTB's never gave any. Now it takes
+them from the Lisa's queue (`HostEvent` in UMouse): presses in MacPaint's
+screen, releases, and keys. Anything else, such as a menu, an Apple key or
+another window, stays in the queue for the ToolKit, and MacPaint is told of a
+key, which ends the polygon.
+
 ## Memory and speed on a 1 MB Lisa
 
 izlisa's Lisa has 1 MB unless told otherwise (`-ram 2048`). There, opening
@@ -204,7 +252,10 @@ it, and MacPaint reads its files 16K at a time.
 
 - **Revert.** The ToolKit's Revert to Previous Version is not handled:
   MacPaint keeps the page it has.
-- **Menus.** MacPaint's menus (Goodies, Font, FontSize, Style, its Edit
-  items) are to go in the phrase file and be given to `MPMenu`. Then
-  keys, dialogs, the clipboard and printing.
+- **Dialogs**, for the items of Goodies that are dimmed. Then the Lisa's
+  Clipboard and printing.
+- **Double-clicks** on the tools and patterns. MacPaint is not told when the
+  button goes up, so it never counts two clicks. Show Page has to work
+  first: a double-click on the hand opens it, and its loop waits for a press
+  on buttons that UMacTB does not have.
 - **Cursors.** The tool's cursor is set only while MacPaint has the mouse.

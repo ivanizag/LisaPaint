@@ -24,6 +24,8 @@
 #   test      opens the tool from the diskette in the Office System, paints
 #             with the mouse and takes pictures: out/test.png; the ProFile
 #             as the test left it is out/work/test.image
+#   test-menus does the same with MacPaint's menus: out/test-menus.png and
+#             out/work/menus-*.png
 #   help      lists the targets
 #   clean     removes out/, everything made here
 #   distclean also removes what was fetched: fetched/
@@ -88,7 +90,7 @@ STAGED := $(STAGE)/PAINT-PAINTASM.TEXT $(STAGE)/PAINT-LPASM.TEXT \
   $(STAGE)/PAINT-ICON.TEXT $(STAGE)/PAINT-MAKE.TEXT
 DISKTOOLS := $(H)/lisavol.py $(H)/dc42vol.py $(H)/lisaget.py
 
-.PHONY: all fetch workshop office build diskette test clean distclean help
+.PHONY: all fetch workshop office build diskette test test-menus clean distclean help
 all: diskette
 fetch: $(EMU) $(WS) $(WS8) $(WS9) $(OFFICE)
 workshop: fetch $(WORKSHOP)
@@ -239,3 +241,11 @@ test: diskette $(P)/test.script | $(W)
 	  -script $(call script,test.script) -png $(OUT)/test.png | tail -1; \
 	mv los.image test.image; rm LisaPaint.dc42
 	@echo "out/test.png: the tool's window"
+
+# In a folder of its own, so that it can run while test does
+test-menus: diskette $(P)/test-menus.script | $(W)
+	mkdir -p $(W)/menus; cd $(W)/menus; cp $(INSTALLED) los.image; cp $(OUT)/LisaPaint.dc42 LisaPaint.dc42; \
+	$(EMU) -pram "" -ram 2048 -profile los.image -frames 1 \
+	  -script $(call script,test-menus.script) -png $(OUT)/test-menus.png | tail -1; \
+	mv menus-*.png ..; rm los.image LisaPaint.dc42
+	@echo "out/test-menus.png: the document, reopened"
