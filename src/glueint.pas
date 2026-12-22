@@ -69,3 +69,9 @@ FUNCTION  MPClip(VAR bits: BitMap; VAR lasso: BOOLEAN): BOOLEAN;
 PROCEDURE MPClipDrop;
 { The picture at addr is what Paste will paste: FALSE if it is no good }
 FUNCTION  MPClipPut(addr: LONGINT): BOOLEAN;
+
+{ The alert MacPaint wanted to show, by its number in its resource file, or
+  0; it is asked once }
+CONST
+    memFull = 2110;
+FUNCTION  MPAlert: INTEGER;

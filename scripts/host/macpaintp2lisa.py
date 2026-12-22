@@ -35,6 +35,12 @@ What changes, and nothing else:
   and the ToolKit's calls must reach the Lisa's.
 - Min and Max, of PaintAsm, are MPMin and MPMax: the ToolKit has a Min and
   a Max of its own.
+- ScrollTo checks that ReadWrite wrote the page (SCROLL_FIX). MacPaint went on
+  with what was written of it; now it goes back to the page without the last
+  thing painted.
+- Lasso puts altBuf back when there is no memory for its mask (LASSO_FIX).
+  MacPaint left it with what the lasso took, and the next thing painted took
+  that for the page.
 """
 import os
 import re
@@ -49,6 +55,21 @@ InvertChunk AntsToScrn MASKIT VertSeed VSeed InvertBuf ZeroBuf ZeroMem
 ZeroFat ScrnToBuf BufToScrn BufToBuf BufOrBuf BufXorBuf BufAndBuf SwapBuf
 FatToScrn VFlipBuf HFlipBuf RotBuf
 """.upper().split()
+
+SCROLL = '  ReadWrite(workFrom,dstFile,workDirty,TRUE,FALSE,FALSE,FALSE);'
+SCROLL_FIX = """  IF workDirty AND (rwResult <> 0) THEN
+    BEGIN  { LisaPaint: no memory for the new page, keep the old one }
+      workDirty := FALSE;
+      ReadWrite(workFrom,0,FALSE,TRUE,FALSE,FALSE,FALSE);
+    END;"""
+LASSO = '  IF NOT AllocMask THEN GOTO 9;'
+LASSO_FIX = """  IF NOT AllocMask THEN
+    BEGIN  { LisaPaint: restore alt, as below }
+      IF fatFlag THEN BufToBuf(@mainBufP^,@altBufP^);
+      ScrnToAlt;
+      SetRect(selRect,0,0,0,0);
+      GOTO 9;
+    END;"""
 
 HEADER = """UNIT UMacPaint;
 
@@ -146,6 +167,11 @@ def main(src, glueint, dst):
             line = code + sep + comment
         out.append(line)
         i += 1
+
+    assert out.count(SCROLL) == 1
+    out.insert(out.index(SCROLL) + 1, SCROLL_FIX)
+    lasso = next(k for k, l in enumerate(out) if l.startswith('PROCEDURE Lasso('))
+    out[out.index(LASSO, lasso)] = LASSO_FIX
 
     # for finding faults: LPTRACE=Name,Name:expr,... traces the start of
     # each of those procedures (nested ones too) to the file LPTRACE,

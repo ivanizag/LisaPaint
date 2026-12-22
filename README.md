@@ -266,6 +266,22 @@ key, which ends the polygon.
 - **Revert to Previous Version** needed nothing: the ToolKit closes the
   document and opens the saved one, and MacPaint starts again with it.
 
+## Step 10: warnings, and running out of memory (done)
+
+- **MacPaint's alerts** are the ToolKit's: `Alert` keeps the first one's
+  number, and UPaint's `ShowAlert` shows it once MacPaint is done, with the
+  wording of the phrase file (1101 to 1105). They have one button, so MacPaint
+  does not wait for the answer.
+- **MacPaint's files are in memory**, up to three copies of a page: the one
+  being painted, the one before, and the document's while it is opened or
+  saved. A page that packs badly takes 53K, and three did not fit: it opened
+  blank, without a word. Now a file grows where it is when it can, and saving
+  first empties the copy that is not in use.
+- **A document that does not fit is not opened**, and stays as it is on the
+  disk. If a page can't be saved, the document stays open.
+- **Two faults of MacPaint** when there is no memory are mended by
+  `macpaintp2lisa.py`: ScrollTo and Lasso could lose the page.
+
 ## Memory and speed on a 1 MB Lisa
 
 izlisa's Lisa has 1 MB unless told otherwise (`-ram 2048`). There, opening
@@ -283,5 +299,4 @@ it, and MacPaint reads its files 16K at a time.
 
 - **Printing.**
 - **Text from the Clipboard:** `TextBox` and the Lisa's universal text.
-- **MacPaint's alerts:** `Alert` answers without showing them.
 - **Cursors.** The tool's cursor is set only while MacPaint has the mouse.

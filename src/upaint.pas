@@ -33,6 +33,12 @@ CONST
     editCopy     = 3004;
     editPaste    = 3005;
     editClear    = 3006;        { Clear, which is the ToolKit's uClear }
+    notSaved     = 315;         { the error of a page that could not be saved: no memory }
+    phNoMemory   = 1101;        { our alerts, in the phrase file }
+    phPicTrouble    = 1102;
+    phClipTrouble = 1103;
+    phNotSaved   = 1104;
+    phNotShown   = 1105;
     maxArrays    = 3;           { 72K: a MacPaint document is 53K at most }
 
 TYPE
@@ -68,7 +74,7 @@ TYPE
         PROCEDURE {TPaintView.}Draw; OVERRIDE;
         PROCEDURE {TPaintView.}ShowAll;
         PROCEDURE {TPaintView.}InHost(PROCEDURE Act);
-        PROCEDURE {TPaintView.}StoreDoc;
+        FUNCTION  {TPaintView.}StoreDoc: BOOLEAN;
         PROCEDURE {TPaintView.}StartPaint;
         END;
 
@@ -109,9 +115,31 @@ IMPLEMENTATION
 
 VAR
     started:    BOOLEAN;        { MacPaint has been started, for paintView }
+    refused:    BOOLEAN;        { it could not be: not tried again at each Draw }
     paintView:  TPaintView;     { the document's view: one a process }
     clipMine:   BOOLEAN;        { MacPaint's scrap is what this process put on the Clipboard }
     clipBuf:    ARRAY [0..2047] OF INTEGER;     { rows of TPaintClip, to draw them }
+
+
+{ Shows the alert MacPaint wanted }
+PROCEDURE ShowAlert;
+VAR id, phrase: INTEGER;
+BEGIN
+    id := MPAlert;
+    IF id <> 0 THEN
+        BEGIN
+        phrase := phPicTrouble;
+        CASE id OF
+            { its disk is memory here }
+            2102, 2103, 2110, 2113, 2114: phrase := phNoMemory;
+            2107, 2108: phrase := phClipTrouble;
+            OTHERWISE
+            END;
+        IF NOT started THEN
+            phrase := phNotShown;
+        process.Stop(phrase);
+        END;
+END;
 
 
 METHODS OF TPaintProcess;
@@ -122,6 +150,7 @@ METHODS OF TPaintProcess;
             object := NewObject(itsHeap, THISCLASS);
         SELF := TPaintProcess(TProcess.CREATE(object, itsHeap));
         started := FALSE;
+        refused := FALSE;
         paintView := NIL;
         clipMine := FALSE;
         MouseInit;
@@ -157,16 +186,23 @@ METHODS OF TPaintDocManager;
     { The page goes into the document's heap before the ToolKit writes it }
     PROCEDURE {TPaintDocManager.}SaveVersion{(VAR error: INTEGER; volumePrefix: TFilePath;
                                              andContinue: BOOLEAN)};
+    VAR stored: BOOLEAN;
     BEGIN
+        stored := TRUE;
         IF started THEN
-            paintView.StoreDoc;
-        SUPERSELF.SaveVersion(error, volumePrefix, andContinue);
+            stored := paintView.StoreDoc;
+        IF stored THEN
+            SUPERSELF.SaveVersion(error, volumePrefix, andContinue)
+        ELSE
+            { the ToolKit says so, and leaves the document open }
+            error := notSaved;
     END;
 
     PROCEDURE {TPaintDocManager.}Suspend{(VAR error: INTEGER)};
+    VAR stored: BOOLEAN;
     BEGIN
         IF started THEN
-            paintView.StoreDoc;
+            stored := paintView.StoreDoc;
         SUPERSELF.Suspend(error);
     END;
 
@@ -174,6 +210,7 @@ METHODS OF TPaintDocManager;
     PROCEDURE {TPaintDocManager.}Close{(afterSuspend: BOOLEAN)};
     BEGIN
         started := FALSE;
+        refused := FALSE;
         paintView := NIL;
         SUPERSELF.Close(afterSuspend);
     END;
@@ -227,13 +264,16 @@ METHODS OF TPaintView;
             SELF.blocks[i] := NIL;
     END;
 
-    { MacPaint saves the page, and its bytes go into the view's blocks }
-    PROCEDURE {TPaintView.}StoreDoc;
-    VAR size, offset, n: LONGINT;
+    { MacPaint saves the page, and its bytes go into the view's blocks: FALSE,
+      after telling the user, if it could not, and they are as they were }
+    FUNCTION  {TPaintView.}StoreDoc{: BOOLEAN};
+    VAR id: INTEGER;
+        size, offset, n: LONGINT;
         k: INTEGER;
         arr: TArray;
         block: ARRAY [0..255] OF INTEGER;
     BEGIN
+        StoreDoc := FALSE;
         size := MPSave;
         IF (size >= 0) AND (size <= maxArrays * arrayBlocks * ORD4(blockBytes)) THEN
             BEGIN
@@ -261,6 +301,12 @@ METHODS OF TPaintView;
                 offset := offset + blockBytes;
                 END;
             SELF.docBytes := size;
+            StoreDoc := TRUE;
+            END
+        ELSE
+            BEGIN
+            id := MPAlert;      { this says more }
+            process.Stop(phNotSaved);
             END;
         MPRelease;
     END;
@@ -293,6 +339,7 @@ METHODS OF TPaintView;
                         END;
             started := MPStart(SELF.docBytes > 0);
             END;
+        refused := NOT started;
         paintView := SELF;
         SetPort(savePort);
         thePad.Focus;
@@ -305,7 +352,7 @@ METHODS OF TPaintView;
         top:        INTEGER;
         dstLRect:   LRect;
     BEGIN
-        IF NOT started THEN
+        IF NOT started AND NOT refused THEN
             SELF.StartPaint;
         SetLRect(dstLRect, 0, 0, screenWidth, screenHeight);
         IF started THEN
@@ -463,6 +510,7 @@ METHODS OF TPaintSelection;
             MPHost(NIL, 0, 0);
             SetPort(port);
             pad.Focus;
+            ShowAlert;
             END;
     END;
 
@@ -520,6 +568,7 @@ METHODS OF TPaintSelection;
                 paintView.InHost(Choose);
                 IF (command = editCut) OR (command = editCopy) THEN
                     SELF.PutClip;
+                ShowAlert;
                 IF MPDirty THEN
                     SELF.MarkChanged;
                 END;
@@ -593,9 +642,13 @@ METHODS OF TPaintSelection;
 
     BEGIN
         SUPERSELF.IdleContinue(centiSeconds);
-        IF started THEN
-            IF SELF.window.IsActive THEN
+        IF SELF.window.IsActive THEN
+            BEGIN
+            IF started THEN
                 paintView.InHost(Idle);
+            { and those of starting MacPaint }
+            ShowAlert;
+            END;
     END;
 
     PROCEDURE {TPaintSelection.}TypeKey{(ch: CHAR)};
@@ -609,6 +662,7 @@ METHODS OF TPaintSelection;
         IF started THEN
             BEGIN
             paintView.InHost(Press);
+            ShowAlert;
             IF MPDirty THEN
                 SELF.MarkChanged;
             END;

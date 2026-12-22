@@ -31,8 +31,13 @@ VAR clipBits: BitMap;           { what Cut or Copy takes, }
 VAR docFile: Str255;         { the document, as a file of UMacTB's }
 
 FUNCTION  MPInit{(title: Str255): BOOLEAN};
+VAR ready: BOOLEAN;
 BEGIN
-    MPInit := MacInit;
+    ready := MacInit;
+    MPInit := ready;
+    IF NOT ready THEN
+        alertWanted := memFull;
+    heapJam := FALSE;
     { the document's file is named as the document, as MacPaint's window
       will be }
     IF LENGTH(title) = 0 THEN
@@ -59,14 +64,20 @@ BEGIN
     ref := DocRef;
     IF ref <> 0 THEN
         BEGIN
-        result := WriteData(ref, offset, count, POINTER(addr));
+        IF WriteData(ref, offset, count, POINTER(addr)) <> 0 THEN
+            alertWanted := memFull;
         result := CloseFile(ref);
-        END;
+        END
+    ELSE
+        alertWanted := memFull;
 END;
 
 FUNCTION  MPStart{(hasDoc: BOOLEAN): BOOLEAN};
 BEGIN
     MPStart := FALSE;
+    { not all of the document is here: a part of it must not be saved }
+    IF alertWanted <> 0 THEN
+        EXIT(MPStart);
     clipHandle := NIL;
     InitFonts;
     InitWindows;
@@ -81,7 +92,7 @@ BEGIN
         docVersion := 0;
         END;
     OpenFirstDoc;
-    IF quitFlag THEN
+    IF quitFlag OR (alertWanted <> 0) THEN
         EXIT(MPStart);
     { MacPaint has it in its work file now; the document has it too }
     MPRelease;
@@ -111,8 +122,19 @@ END;
 
 PROCEDURE Track; FORWARD;
 
+FUNCTION  MPAlert{: INTEGER};
+BEGIN
+    { MacPaint only notes that a selection's mask had no memory }
+    IF heapJam AND (alertWanted = 0) THEN
+        alertWanted := memFull;
+    heapJam := FALSE;
+    MPAlert := alertWanted;
+    alertWanted := 0;
+END;
+
 FUNCTION  MPSave{: LONGINT};
 VAR fileDate, fileSize: LONGINT;
+    result: INTEGER;
 BEGIN
     MPSave := -1;
     { as MacPaint's File menu does: the last thing painted is only in the
@@ -120,6 +142,9 @@ BEGIN
     Settle;
     KillStuff;
     AcceptEdits;
+    { the page is in workFrom: workTo has what it was before, or nothing,
+      and its memory is for the document }
+    result := SetEOF(workTo, 0);
     IF SaveDoc(FALSE) THEN
         BEGIN
         FileInfo(0, 0, docFile, fileDate, fileSize);

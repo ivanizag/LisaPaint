@@ -9,6 +9,26 @@
 2300
 $-#BOOT-TK/PABC
 
+; MacPaint's alerts (UPaint's ShowAlert), and those of saving and opening
+
+1101 stop alert
+There is not enough memory to do that.^L^L
+Try it with a smaller part of the picture.
+
+1102 stop alert
+^0 is having trouble with the picture in memory.
+
+1103 stop alert
+^0 is having trouble with what was cut or copied.
+
+1104 stop alert
+There is not enough memory to save the picture as it is now.^L^L
+The document still has it as it was last saved.
+
+1105 stop alert
+There is not enough memory to show the picture. The document has not changed.^L^L
+Put away other documents, then open this one again.
+
 0
 
 1

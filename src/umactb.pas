@@ -158,6 +158,9 @@ VAR
     hostLive:       BOOLEAN;
     hostCursor:     BOOLEAN;    { MacPaint may set the cursor }
 
+  { the first of MacPaint's alerts that UPaint has not shown yet, or 0 }
+    alertWanted:    INTEGER;
+
   { the brush, for the Brush Shape dialog that is left without choosing }
     brushNow:       INTEGER;
 
@@ -620,6 +623,7 @@ BEGIN
     hostPort := NIL;
     nWindows := 0;
     nControls := 0;
+    alertWanted := 0;
     dlgAlive := FALSE;
     dlgUnder := NIL;
     ctlForced := FALSE;
@@ -1448,7 +1452,15 @@ BEGIN
     DisposeRgn(dlgRec.strucRgn);
     ClosePort(@dlgRec.port);
 END;
-FUNCTION  Alert{(id: INTEGER; filter: ProcPtr): INTEGER};  BEGIN Alert := 2; END;
+
+{ MacPaint's alerts have one button, and it does not wait for an answer: the
+  ToolKit shows them, once MacPaint is done }
+FUNCTION  Alert{(id: INTEGER; filter: ProcPtr): INTEGER};
+BEGIN
+    IF alertWanted = 0 THEN
+        alertWanted := id;
+    Alert := 2;
+END;
 
 
 { ---------------------------------------------------------- text, fonts }
@@ -2033,7 +2045,34 @@ BEGIN
     CloseFile := 0;
 END;
 
-{ Makes room for need bytes in the file refNum }
+{ Makes the block of h big enough for bytes, if what follows it is free }
+FUNCTION RoomAfter(h: Handle; bytes: LONGINT): BOOLEAN;
+VAR b, next, need, total: LONGINT;
+BEGIN
+    RoomAfter := FALSE;
+    b := ORD(h^) - 8;
+    next := b + LongAt(b);
+    need := (bytes + 8 + 3) DIV 4 * 4;
+    IF next < heapLim THEN
+        IF LongAt(next + 4) = 0 THEN
+            BEGIN
+            total := LongAt(b) + LongAt(next);
+            IF total >= need THEN
+                BEGIN
+                IF total - need >= 16 THEN
+                    BEGIN
+                    SetLongAt(b + need, total - need);
+                    SetLongAt(b + need + 4, 0);
+                    total := need;
+                    END;
+                SetLongAt(b, total);
+                RoomAfter := TRUE;
+                END;
+            END;
+END;
+
+{ Makes room for need bytes in the file refNum: where it is if it can, as a
+  copy needs memory for both }
 FUNCTION Grow(refNum: INTEGER; need: LONGINT): BOOLEAN;
 VAR h: Handle;
     newRoom: LONGINT;
@@ -2043,6 +2082,11 @@ BEGIN
     IF need > files[refNum].room THEN
         BEGIN
         newRoom := (need + 4095) DIV 4096 * 4096;
+        IF RoomAfter(files[refNum].data, newRoom) THEN
+            BEGIN
+            files[refNum].room := newRoom;
+            EXIT(Grow);
+            END;
         h := MacNewHandle(newRoom);
         IF h = NIL THEN
             Grow := FALSE
@@ -2060,6 +2104,15 @@ END;
 
 FUNCTION  SetEOF{(refNum: INTEGER; byteCount: LONGINT): INTEGER};
 BEGIN
+    { an empty file gives its memory back }
+    IF (byteCount = 0) AND (refNum >= 1) AND (refNum <= maxFiles) THEN
+        WITH files[refNum] DO
+            IF room > 1024 THEN
+                BEGIN
+                DisposHandle(data);
+                room := 1024;
+                data := MacNewHandle(room);
+                END;
     IF (refNum < 1) OR (refNum > maxFiles) THEN
         SetEOF := -51
     ELSE IF NOT Grow(refNum, byteCount) THEN
