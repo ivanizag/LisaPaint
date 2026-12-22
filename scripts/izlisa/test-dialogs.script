@@ -1,0 +1,10 @@
+idle=600,20000
+disk=LisaPaint.dc42 1500 dclick=180,340 900 dclick=70,62 900 dclick=36,52 2000
+drag=215,8,225,98 300 click=206,110 100 click=260,164 100 png=dialogs-mirrors.png click=166,244 300
+drag=215,8,225,83 300 png=dialogs-brush.png click=154,118 300 drag=130,90,200,140 200
+drag=215,8,225,68 300 click=155,125 100 drag=139,109,195,109 100 png=dialogs-pattern.png click=166,191 300
+click=57,184 60 drag=240,140,320,210 200
+dclick=30,74 600 png=dialogs-page.png drag=230,100,230,130 200 click=442,241 1000 png=dialogs-scrolled.png
+drag=215,8,225,53 600 menu=165 100 close 100
+dclick=57,118 400 png=dialogs-fatbits.png dclick=57,118 400
+drag=100,8,136,67 4000 dclick=36,52 3000

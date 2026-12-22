@@ -38,7 +38,7 @@ PROCEDURE MPBand(top: INTEGER; VAR band: BitMap);
 PROCEDURE MPHost(port: GrafPtr; h, v: INTEGER);
 
 { The mouse pressed at a point of MacPaint's screen }
-PROCEDURE MPMouseDown(h, v: INTEGER; modifiers: INTEGER);
+PROCEDURE MPMouseDown(h, v: INTEGER; modifiers: INTEGER; again: BOOLEAN);
 
 { A key }
 PROCEDURE MPKey(ch: CHAR; modifiers: INTEGER);

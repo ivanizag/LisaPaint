@@ -39,6 +39,7 @@ Found along the way:
     make            # out/LisaPaint.dc42
     make test       # opens it, paints, scrolls, puts it away, reopens:
                     # out/work/test-*.png, out/test.png
+    make test-dialogs # MacPaint's dialogs and Show Page: out/work/dialogs-*.png
     make test-menus # chooses from MacPaint's menus: out/work/menus-*.png
 
 The same requirements as ehBasicLisa. The scripts in `scripts/host` are
@@ -198,9 +199,6 @@ Found along the way:
   `CanDoCommand` asks MacPaint what is enabled and checked (its
   `CheckMenus`), and `NewCommand` has it do the command (`MenuCommand`).
   Undo is MacPaint's too, not the ToolKit's.
-- **Dimmed for now:** Show Page, Edit Pattern, Brush Shape and Brush
-  Mirrors need dialogs or events that UMacTB does not have; the pictures of
-  Introduction and Short Cuts are not in MacPaint's release.
 - **Cut, Copy and Paste** work within a document, with the marquee and with
   the lasso, through a scrap in memory. It is not the Lisa's Clipboard yet,
   and is lost when the document is put away.
@@ -235,6 +233,22 @@ screen, releases, and keys. Anything else, such as a menu, an Apple key or
 another window, stays in the queue for the ToolKit, and MacPaint is told of a
 key, which ends the polygon.
 
+## Step 8: dialogs, Show Page and double clicks (done)
+
+- **Dialogs:** Edit Pattern, Brush Shape and Brush Mirrors, laid out as in
+  MacPaint's resource file. UMacTB draws them on MacPaint's screen, keeps what
+  they cover, and calls MacPaint's own filter, which picks up a pattern from
+  the picture. Return and Enter are OK.
+- **Show Page** has its OK and Cancel buttons.
+- **What is not for MacPaint** (a menu, an Apple key, another window) leaves
+  any of them as if nothing had been chosen, and then goes to the ToolKit.
+- **Double clicks** are the ToolKit's `clickState`: the brush, the hand, the
+  pencil, the eraser, the selection rectangle and the patterns have
+  MacPaint's. Shift, Option and Apple, as they were at the press, go to
+  MacPaint with it.
+- Introduction and Short Cuts stay dimmed: their pictures are not in
+  MacPaint's release.
+
 ## Memory and speed on a 1 MB Lisa
 
 izlisa's Lisa has 1 MB unless told otherwise (`-ram 2048`). There, opening
@@ -252,10 +266,6 @@ it, and MacPaint reads its files 16K at a time.
 
 - **Revert.** The ToolKit's Revert to Previous Version is not handled:
   MacPaint keeps the page it has.
-- **Dialogs**, for the items of Goodies that are dimmed. Then the Lisa's
-  Clipboard and printing.
-- **Double-clicks** on the tools and patterns. MacPaint is not told when the
-  button goes up, so it never counts two clicks. Show Page has to work
-  first: a double-click on the hand opens it, and its loop waits for a press
-  on buttons that UMacTB does not have.
+- **The Lisa's Clipboard**, then printing.
+- **MacPaint's alerts:** `Alert` answers without showing them.
 - **Cursors.** The tool's cursor is set only while MacPaint has the mouse.

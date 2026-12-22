@@ -158,6 +158,9 @@ VAR
     hostLive:       BOOLEAN;
     hostCursor:     BOOLEAN;    { MacPaint may set the cursor }
 
+  { the brush, for the Brush Shape dialog that is left without choosing }
+    brushNow:       INTEGER;
+
   { what MacPaint's menus say: checked and enabled items }
     shimMenus:       ARRAY [1..8] OF MenuHandle;
 
@@ -408,6 +411,16 @@ VAR
     ctlStore:   ARRAY [1..4] OF ControlRecord;
     ctlPtrs:    ARRAY [1..4] OF ControlPtr;
     nControls:  INTEGER;
+    dlgRec:     WindowRecord;   { the dialog: one at a time }
+    dlgAlive:   BOOLEAN;        { it is on the screen }
+    dlgFrame:   Rect;           { where, with its border }
+    dlgUnder:   Handle;         { what it covers }
+    dlgCount:   INTEGER;        { its items: }
+    dlgRects:   ARRAY [1..3] OF Rect;
+    dlgNames:   ARRAY [1..3] OF STRING[31];     { a button's title, or '' }
+    dlgQuit:    INTEGER;        { the item that leaves it as it was }
+    lastKind:   INTEGER;        { HostEvent's answer to GetNextEvent }
+    ctlForced:  BOOLEAN;        { the Cancel button is pressed for the user }
     pressPending: BOOLEAN;      { the mouse is to be read where it was pressed, }
     pressPt:    Point;          { here, on the screen }
 
@@ -605,6 +618,11 @@ BEGIN
     hostPort := NIL;
     nWindows := 0;
     nControls := 0;
+    dlgAlive := FALSE;
+    dlgUnder := NIL;
+    ctlForced := FALSE;
+    lastKind := evNone;
+    brushNow := 0;
     nMenus := 0;
     nPaintPorts := 0;
     FOR i := 1 TO 4 DO
@@ -818,7 +836,7 @@ VAR area: Rect;
     pt: Point;
     ch: CHAR;
     shifted: BOOLEAN;
-    kind: INTEGER;
+    kind, i: INTEGER;
 BEGIN
     { The polygons' loop waits here, which any key ends: what is not for
       MacPaint is a key to it, so that it ends and the ToolKit gets the event }
@@ -846,6 +864,30 @@ BEGIN
     event.modifiers := 0;
     IF shifted THEN
         event.modifiers := shiftKey;
+    { Show Page waits for a press only, with its buttons there: a press on
+      Cancel, for what is not for MacPaint }
+    ctlForced := FALSE;
+    FOR i := 1 TO nControls DO
+        IF ctlStore[i].visible THEN
+            IF kind = evNone THEN
+                { it does not read the mouse, which shows the screen }
+                ShowScreen
+            ELSE IF kind = evPress THEN
+                BEGIN
+                pressPending := TRUE;
+                pressPt := event.where;
+                END
+            ELSE IF (kind = evOther) AND (ctlStore[i].title = 'Cancel') THEN
+                BEGIN
+                ctlForced := TRUE;
+                event.what := mouseDown;
+                WITH ctlStore[i].ctlRect, wPorts[1]^.contRgn^^.rgnBBox.topLeft DO
+                    BEGIN
+                    event.where.h := h + (left + right) DIV 2;
+                    event.where.v := v + (top + bottom) DIV 2;
+                    END;
+                END;
+    lastKind := kind;
     GetNextEvent := kind <> evNone;
 END;
 
@@ -1034,29 +1076,102 @@ FUNCTION  GetRgnMax{: INTEGER};         BEGIN GetRgnMax := 0; END;
 
 { ---------------------------------------------------------- controls }
 
+{ A button, in the current port, which keeps its pen and its font }
+PROCEDURE DrawBtn(r: Rect; title: Str255);
+VAR pen: PenState;
+    font, size, mode: INTEGER;
+    face: Style;
+BEGIN
+    GetPenState(pen);
+    font := thePort^.txFont;
+    size := thePort^.txSize;
+    mode := thePort^.txMode;
+    face := thePort^.txFace;
+    PenNormal;
+    TextFont(systemFont);
+    TextFace([]);
+    TextMode(srcOr);
+    EraseRoundRect(r, 8, 8);
+    FrameRoundRect(r, 8, 8);
+    MoveTo(r.left + (r.right - r.left - StringWidth(title)) DIV 2,
+           (r.top + r.bottom) DIV 2 + 4);
+    DrawString(title);
+    TextFont(font);
+    TextSize(size);
+    TextMode(mode);
+    TextFace(face);
+    SetPenState(pen);
+END;
+
+{ Follows the mouse, pressed on a button of the current port: TRUE if it
+  goes up there }
+FUNCTION TrackBtn(r: Rect): BOOLEAN;
+VAR pt: Point;
+    inside: BOOLEAN;
+BEGIN
+    inside := FALSE;
+    REPEAT
+        MacGetMouse(pt);
+        IF PtInRect(pt, r) <> inside THEN
+            BEGIN
+            inside := NOT inside;
+            InvertRoundRect(r, 8, 8);
+            END;
+    UNTIL NOT MacStillDown;
+    IF inside THEN
+        InvertRoundRect(r, 8, 8);
+    TrackBtn := inside;
+END;
+
 FUNCTION  GetNewControl{(id: INTEGER; w: WindowPtr): ControlHandle};
 BEGIN
     nControls := nControls + 1;
     WITH ctlStore[nControls] DO
         BEGIN
-        SetRect(ctlRect, 0, 0, 0, 0);
+        { as MacPaint's resource file has them }
+        IF id = 2501 THEN
+            BEGIN
+            SetRect(ctlRect, 320, 172, 400, 190);
+            title := 'OK';
+            END
+        ELSE
+            BEGIN
+            SetRect(ctlRect, 320, 206, 400, 224);
+            title := 'Cancel';
+            END;
         visible := FALSE;
-        title := '';
         END;
     ctlPtrs[nControls] := @ctlStore[nControls];
     GetNewControl := @ctlPtrs[nControls];
 END;
 
-PROCEDURE ShowControl{(c: ControlHandle)};  BEGIN c^^.visible := TRUE; END;
+PROCEDURE ShowControl{(c: ControlHandle)};
+BEGIN
+    c^^.visible := TRUE;
+    DrawBtn(c^^.ctlRect, c^^.title);
+END;
+
 PROCEDURE HideControl{(c: ControlHandle)};  BEGIN c^^.visible := FALSE; END;
 FUNCTION  FindControl{(pt: Point; w: WindowPtr; VAR c: ControlHandle): INTEGER};
+VAR i: INTEGER;
 BEGIN
     c := NIL;
     FindControl := 0;
+    FOR i := 1 TO nControls DO
+        IF ctlStore[i].visible THEN
+            IF PtInRect(pt, ctlStore[i].ctlRect) THEN
+                BEGIN
+                c := @ctlPtrs[i];
+                FindControl := 1;
+                END;
 END;
 FUNCTION  TrackControl{(c: ControlHandle; pt: Point; action: ProcPtr): INTEGER};
 BEGIN
     TrackControl := 0;
+    IF ctlForced THEN
+        TrackControl := 1
+    ELSE IF TrackBtn(c^^.ctlRect) THEN
+        TrackControl := 1;
 END;
 
 
@@ -1158,17 +1273,179 @@ END;
 PROCEDURE InitDialogs{(restart: ProcPtr)};      BEGIN END;
 
 FUNCTION  GetNewDialog{(id: INTEGER; storage: Ptr; behind: WindowPtr): DialogPtr};
+VAR bounds: Rect;
+    bits: BitMap;
+    i: INTEGER;
+
+    { an item, by its rectangle's top, left, bottom and right, as in
+      MacPaint's resource file }
+    PROCEDURE Item(t, l, b, r: INTEGER; name: Str255);
+    BEGIN
+        dlgCount := dlgCount + 1;
+        SetRect(dlgRects[dlgCount], l, t, r, b);
+        dlgNames[dlgCount] := name;
+    END;
+
 BEGIN
-    GetNewDialog := NIL;
+    dlgCount := 0;
+    dlgQuit := 2;
+    SetRect(bounds, 0, 0, 0, 0);
+    CASE id OF
+        2003:   { Edit Pattern }
+            BEGIN
+            SetRect(bounds, 116, 76, 292, 204);
+            Item(94, 16, 112, 80, 'OK');
+            Item(94, 96, 112, 160, 'Cancel');
+            Item(16, 16, 80, 80, '');
+            END;
+        2004:   { Brush Shape }
+            BEGIN
+            SetRect(bounds, 120, 74, 408, 234);
+            Item(16, 16, 144, 272, '');
+            dlgQuit := 1;
+            END;
+        2005:   { Brush Mirrors: its second button turns them all off }
+            BEGIN
+            SetRect(bounds, 116, 80, 292, 256);
+            Item(144, 16, 160, 80, 'OK');
+            Item(144, 96, 160, 160, 'None');
+            Item(16, 32, 128, 144, '');
+            dlgQuit := 1;
+            END;
+        OTHERWISE
+        END;
+    dlgFrame := bounds;
+    InsetRect(dlgFrame, -6, -6);
+
+    { what it covers }
+    bits.rowBytes := ((dlgFrame.right - dlgFrame.left + 15) DIV 16) * 2;
+    bits.bounds := dlgFrame;
+    dlgUnder := NIL;
+    IF dlgCount > 0 THEN
+        dlgUnder := MacNewHandle(LONGINT(bits.rowBytes) * (dlgFrame.bottom - dlgFrame.top));
+    dlgAlive := dlgUnder <> NIL;
+
+    OpenPort(@dlgRec.port);
+    SetPortBits(macScreenBits);
+    dlgRec.strucRgn := NewRgn;
+    RectRgn(dlgRec.strucRgn, dlgFrame);
+    IF dlgAlive THEN
+        BEGIN
+        bits.baseAddr := dlgUnder^;
+        CopyBits(macScreenBits, bits, dlgFrame, dlgFrame, srcCopy, NIL);
+        EraseRect(dlgFrame);
+        FrameRect(dlgFrame);
+        PenSize(2, 2);
+        bounds := dlgFrame;
+        InsetRect(bounds, 2, 2);
+        FrameRect(bounds);
+        PenNormal;
+        InsetRect(bounds, 4, 4);
+        END;
+    PortSize(bounds.right - bounds.left, bounds.bottom - bounds.top);
+    MovePortTo(bounds.left, bounds.top);
+    { nothing is drawn if there was no memory for it }
+    RectRgn(dlgRec.port.visRgn, dlgRec.port.portRect);
+    ClipRect(dlgRec.port.portRect);
+    IF dlgAlive THEN
+        FOR i := 1 TO dlgCount DO
+            IF LENGTH(dlgNames[i]) > 0 THEN
+                DrawBtn(dlgRects[i], dlgNames[i]);
+    GetNewDialog := @dlgRec.port;
 END;
 
-{ No dialogs yet: each is cancelled at once (item 2) }
+FUNCTION  CallFilter(dialog: DialogPtr; VAR event: EventRecord; VAR item: INTEGER;
+                     filter: ProcPtr): BOOLEAN;                        EXTERNAL;
+
+{ Waits for a press on an item, which MacPaint's own (not a button) then
+  follows. What is not for MacPaint, such as a menu, leaves the dialog as
+  it was, and so does a dialog for which there was no memory }
 PROCEDURE ModalDialog{(filter: ProcPtr; VAR item: INTEGER)};
+VAR event: EventRecord;
+    savePort: GrafPtr;
+    pt: Point;
+    i: INTEGER;
+    done: BOOLEAN;
 BEGIN
-    item := 2;
+    GetPort(savePort);
+    SetPort(@dlgRec.port);
+    item := dlgQuit;
+    done := NOT (dlgAlive AND hostLive);
+    IF NOT done THEN
+        BEGIN
+        MacInitCursor;
+        MacShowAll;
+        END;
+    WHILE NOT done DO
+        IF GetNextEvent(everyEvent, event) THEN
+            IF lastKind = evOther THEN
+                done := TRUE
+            ELSE IF event.what = mouseDown THEN
+                BEGIN
+                IF filter <> NIL THEN
+                    done := CallFilter(@dlgRec.port, event, item, filter);
+                SetPort(@dlgRec.port);
+                pt := event.where;
+                GlobalToLocal(pt);
+                FOR i := 1 TO dlgCount DO
+                    IF NOT done THEN
+                        IF PtInRect(pt, dlgRects[i]) THEN
+                            BEGIN
+                            pressPending := TRUE;
+                            pressPt := event.where;
+                            IF LENGTH(dlgNames[i]) > 0 THEN
+                                done := TrackBtn(dlgRects[i])
+                            ELSE
+                                done := TRUE;
+                            IF done THEN
+                                item := i;
+                            END;
+                MacShowAll;
+                END
+            ELSE IF (event.what = keyDown) AND (LENGTH(dlgNames[1]) > 0) THEN
+                { Return and Enter are OK }
+                IF (event.message = 13) OR (event.message = 3) THEN
+                    BEGIN
+                    item := 1;
+                    done := TRUE;
+                    END;
+    IF (dlgCount = 1) AND ((lastKind = evOther) OR NOT (dlgAlive AND hostLive)) THEN
+        BEGIN
+        { Brush Shape takes the brush where the mouse is: the one it has.
+          4 rows of brushes, 32 pixels apart }
+        pressPending := TRUE;
+        SetPt(pressPt, 32 + brushNow DIV 4 * 32, 32 + brushNow MOD 4 * 32);
+        LocalToGlobal(pressPt);
+        END;
+    SetPort(savePort);
 END;
 
-PROCEDURE DisposDialog{(d: DialogPtr)};         BEGIN END;
+PROCEDURE DisposDialog{(d: DialogPtr)};
+VAR bits: BitMap;
+BEGIN
+    IF nWindows > 0 THEN
+        SetPort(@wPorts[1]^.port);
+    IF dlgAlive THEN
+        BEGIN
+        bits.baseAddr := dlgUnder^;
+        bits.rowBytes := ((dlgFrame.right - dlgFrame.left + 15) DIV 16) * 2;
+        bits.bounds := dlgFrame;
+        SetPort(@dlgRec.port);
+        SetPortBits(macScreenBits);
+        SetOrigin(0, 0);
+        PortSize(msWidth, msHeight);
+        RectRgn(dlgRec.port.visRgn, macScreenBits.bounds);
+        ClipRect(macScreenBits.bounds);
+        CopyBits(bits, dlgRec.port.portBits, dlgFrame, dlgFrame, srcCopy, NIL);
+        SetPort(@wPorts[1]^.port);
+        DisposHandle(dlgUnder);
+        MacShowAll;
+        END;
+    dlgAlive := FALSE;
+    dlgUnder := NIL;
+    DisposeRgn(dlgRec.strucRgn);
+    ClosePort(@dlgRec.port);
+END;
 FUNCTION  Alert{(id: INTEGER; filter: ProcPtr): INTEGER};  BEGIN Alert := 2; END;
 
 

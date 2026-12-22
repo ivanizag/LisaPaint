@@ -26,6 +26,8 @@
 #             as the test left it is out/work/test.image
 #   test-menus does the same with MacPaint's menus: out/test-menus.png and
 #             out/work/menus-*.png
+#   test-dialogs does the same with its dialogs, Show Page and double clicks:
+#             out/test-dialogs.png and out/work/dialogs-*.png
 #   help      lists the targets
 #   clean     removes out/, everything made here
 #   distclean also removes what was fetched: fetched/
@@ -90,7 +92,7 @@ STAGED := $(STAGE)/PAINT-PAINTASM.TEXT $(STAGE)/PAINT-LPASM.TEXT \
   $(STAGE)/PAINT-ICON.TEXT $(STAGE)/PAINT-MAKE.TEXT
 DISKTOOLS := $(H)/lisavol.py $(H)/dc42vol.py $(H)/lisaget.py
 
-.PHONY: all fetch workshop office build diskette test test-menus clean distclean help
+.PHONY: all fetch workshop office build diskette test test-menus test-dialogs clean distclean help
 all: diskette
 fetch: $(EMU) $(WS) $(WS8) $(WS9) $(OFFICE)
 workshop: fetch $(WORKSHOP)
@@ -249,3 +251,10 @@ test-menus: diskette $(P)/test-menus.script | $(W)
 	  -script $(call script,test-menus.script) -png $(OUT)/test-menus.png | tail -1; \
 	mv menus-*.png ..; rm los.image LisaPaint.dc42
 	@echo "out/test-menus.png: the document, reopened"
+
+test-dialogs: diskette $(P)/test-dialogs.script | $(W)
+	mkdir -p $(W)/dialogs; cd $(W)/dialogs; cp $(INSTALLED) los.image; cp $(OUT)/LisaPaint.dc42 LisaPaint.dc42; \
+	$(EMU) -pram "" -ram 2048 -profile los.image -frames 1 \
+	  -script $(call script,test-dialogs.script) -png $(OUT)/test-dialogs.png | tail -1; \
+	mv dialogs-*.png ..; rm los.image LisaPaint.dc42
+	@echo "out/test-dialogs.png: the document, reopened"

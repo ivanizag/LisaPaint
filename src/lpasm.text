@@ -83,4 +83,19 @@ DONE      MOVEM.L  (SP)+,D3-D4/A2-A3
           ADD      #PARAMS,SP              ;strip the parameters
           JMP      (A0)
 
+
+          .FUNC CallFilter
+;---------------------------------------------------------------
+;
+;  FUNCTION CallFilter(dialog: DialogPtr; VAR event: EventRecord;
+;                      VAR item: INTEGER; filter: ProcPtr): BOOLEAN;
+;
+;  Calls a dialog's filter, whose parameters are the first three: they are
+;  on the stack as it wants them once the last is off it.
+;
+          MOVE.L   (SP)+,A1                ;return address
+          MOVE.L   (SP)+,A0                ;the filter
+          MOVE.L   A1,-(SP)                ;it returns to our caller
+          JMP      (A0)
+
           .END

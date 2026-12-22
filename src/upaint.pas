@@ -356,6 +356,7 @@ METHODS OF TPaintSelection;
     VAR pad:        TPad;
         origin:     Point;
         port:       GrafPtr;
+        keys:       INTEGER;
     BEGIN
         IF started THEN
             BEGIN
@@ -364,7 +365,15 @@ METHODS OF TPaintSelection;
             pad.LPtToPt(zeroLPt, origin);
             GetPort(port);
             MPHost(port, origin.h, origin.v);
-            MPMouseDown(mouseLPt.h, mouseLPt.v, 0);
+            { the Macintosh's modifiers }
+            keys := 0;
+            IF clickState.fApple THEN
+                keys := keys + 256;
+            IF clickState.fShift THEN
+                keys := keys + 512;
+            IF clickState.fOption THEN
+                keys := keys + 2048;
+            MPMouseDown(mouseLPt.h, mouseLPt.v, keys, clickState.clickCount > 1);
             IF MPDirty THEN
                 SELF.MarkChanged;
             { what MacPaint drew once the button was up }

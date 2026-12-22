@@ -151,19 +151,29 @@ BEGIN
     hostLive := port <> NIL;
 END;
 
-PROCEDURE MPMouseDown{(h, v: INTEGER; modifiers: INTEGER)};
+{ again: the press is the second of a double click, or a later one. MacPaint
+  counts them from the release before, which it is not told of }
+PROCEDURE MPMouseDown{(h, v: INTEGER; modifiers: INTEGER; again: BOOLEAN)};
 BEGIN
+    brushNow := theBrush;
     theEvent.what := mouseDown;
     theEvent.message := 0;
     theEvent.when := TickCount;
     theEvent.where.h := h;
     theEvent.where.v := v;
     theEvent.modifiers := modifiers;
+    IF again THEN
+        BEGIN
+        clickTime := theEvent.when;
+        clickLoc := theEvent.where;
+        END;
     { whether the press is in the selection, which it drags then }
     MacDownStart(h, v);
     Track;
     MacDownStart(h, v);
     ProcessTheEvent;
+    { not the hourglass: the ToolKit does not know of it }
+    MacInitCursor;
     MacDownEnd;
 END;
 
@@ -191,9 +201,8 @@ BEGIN
         BEGIN
         enabled := BitTst(@myMenus[menu]^^.enableFlags, 31 - item);
         checked := BitTst(@myMenus[menu]^^.checks, 31 - item);
-        { these need dialogs, or events of their own, which UMacTB does not
-          have yet }
-        IF (menu = aidsMenu) AND (item >= pageItem) THEN
+        { their pictures are not in MacPaint's source }
+        IF (menu = aidsMenu) AND (item >= introItem) THEN
             enabled := FALSE;
         { the Macintosh stretched a font to the sizes it lacked; the Lisa
           does not }
@@ -221,6 +230,7 @@ END;
 PROCEDURE MPMenu{(menu, item: INTEGER)};
 VAR enabled, checked: BOOLEAN;
 BEGIN
+    brushNow := theBrush;
     Settle;
     CheckMenus;
     MPItemState(menu, item, enabled, checked);
@@ -229,6 +239,7 @@ BEGIN
         MenuCommand(menu, item);
         IF menu = fontMenu THEN
             FitSize;
+        MacInitCursor;
         END;
 END;
 
