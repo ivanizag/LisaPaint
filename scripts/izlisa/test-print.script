@@ -1,0 +1,7 @@
+idle=600,20000
+disk=LisaPaint.dc42 1500 dclick=180,340 900 dclick=70,62 900 dclick=36,52 2500
+click=57,184 60 drag=150,100,230,150 200 click=57,206 60 drag=300,180,400,260 200
+click=57,52 60 drag=130,85,250,170 300 png=print-selected.png
+drag=100,8,136,158 30000 png=print-high.png
+drag=100,8,136,128 3000 click=177,214 200 click=640,245 3000 drag=100,8,136,158 25000 png=print-low.png
+drag=100,8,136,67 4000 dclick=36,52 3000

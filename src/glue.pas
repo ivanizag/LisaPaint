@@ -357,3 +357,34 @@ PROCEDURE MPShown{};
 BEGIN
     MacShown;
 END;
+
+PROCEDURE MPPrint{(port: GrafPtr; page: Rect; fine: BOOLEAN)};
+CONST
+    maxFine = 28000;
+VAR size:   LONGINT;
+    dirty:  BOOLEAN;
+    alert:  INTEGER;
+BEGIN
+    Settle;
+    KillStuff;
+    IF fine THEN
+        BEGIN
+        { the print server has the whole page in memory, and a fine one is
+          four times what the document is: with 1 MB one of 30K prints, and
+          with one of 37K the Lisa does nothing but swap. Saving it tells
+          how much it is }
+        dirty := docDirty;
+        alert := alertWanted;
+        size := MPSave;
+        MPRelease;
+        docDirty := dirty;
+        alertWanted := alert;
+        fine := (size >= 0) AND (size <= maxFine);
+        END;
+    printPort := port;
+    printPage := page;
+    hiResFlag := fine;
+    PrintDoc;
+    printPort := NIL;
+    MacInitCursor;
+END;

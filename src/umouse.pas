@@ -45,8 +45,10 @@ FUNCTION  HostEvent(port: GrafPtr; area: Rect; VAR pt: Point; VAR ch: CHAR;
 FUNCTION  ClipPicture: LONGINT;
 
 { A private data segment of the process, of size bytes, at addr: FALSE if
-  there is no memory for it. Only one: logical data segments 12 and on,
-  which the ToolKit leaves free. QuickDraw hangs copying from such a
+  there is no memory for it. Only one, of 256K at most: logical data
+  segments 10 and 11. The ToolKit has 1 to 4, the printing library 5 to 9
+  and 12, the Clipboard 13 and 14, and the Font Manager 16. QuickDraw
+  hangs copying from such a
   segment to the display (whatever its number): copy through the
   process's own memory }
 { Before MakeSegment: when the process starts }
@@ -223,7 +225,7 @@ BEGIN
     IF NOT segMade THEN
         BEGIN
         name := 'LISAPAINT';
-        Make_Dataseg(err, name, size, size, refnum, segAddr, 12, ds_private);
+        Make_Dataseg(err, name, size, size, refnum, segAddr, 10, ds_private);
         segMade := err <= 0;
         END;
     addr := segAddr;

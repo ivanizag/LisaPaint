@@ -27,8 +27,7 @@ Found along the way:
 - A ToolKit application needs only TKLIB and TK2LIB (diskette 8). Their
   units (UObject, UDraw, UABC) are intrinsic, and INTRINSIC.LIB lists them.
   The phrase file is compiled by `ALERT` from diskette 9.
-- `TStdPrintManager` is in UDialog. QuickDraw already has `Bits16`. The view has no print manager for now,
-  so it can't be printed yet.
+- `TStdPrintManager` is in UDialog. QuickDraw already has `Bits16`. Printing is step 11.
 - Mouse tracking in the ToolKit is callbacks (press, move, release), but a
   `MousePress` may also keep the mouse until the button comes up, polling
   it with the Window Manager's `GetMouse` and `StillDown` (`src/umouse.pas`)
@@ -282,6 +281,36 @@ key, which ends the polygon.
 - **Two faults of MacPaint** when there is no memory are mended by
   `macpaintp2lisa.py`: ScrollTo and Lasso could lose the page.
 
+## Step 11: printing (done)
+
+- **MacPaint prints the page itself**, with its `PrintDoc`: the ToolKit calls
+  `TPagePrint.DrawPage` for the page, and the strips MacPaint sends to the
+  Macintosh's printer driver (`PrCtlCall`) are copied to the printer's port.
+  The page is 8 by 10 inches, in the middle of the paper, or smaller if it
+  does not fit.
+- **At high resolution** it is MacPaint's smoothed print, of 144 dots to the
+  inch. A page that packs to more than 28000 bytes is printed without
+  smoothing: the print server has the whole page in memory, and a Lisa with
+  1 MB only swapped.
+- **A strip is copied in halves of 576 dots**: the print server hangs on a
+  bitmap 1152 dots wide.
+- **MacPaint's data segment** is logical segment 10: with 12, which the
+  printing library uses, its dialogs did not open.
+- **Sideways at high resolution** nothing is printed, not even a frame and a
+  line of text drawn without MacPaint. At low resolution it is.
+- **izlisa's ImageWriter** (at the pinned commit) does not return the head
+  on a line feed. The Lisa's driver sends no carriage returns, so where
+  something starts at the left edge of the paper the lines after the first go
+  too far right, or off the page. `-serial-b file:NAME` has what was sent.
+- **`TPaintView.Draw`** may be asked for only a part of the window, so it no
+  longer notes the whole screen as shown: half of a selection's outline was
+  left after printing or saving.
+
+- **A document made before this step** has no print manager in its heap: it
+  gets one when it is opened.
+
+`make test-print` prints a page at both resolutions.
+
 ## Memory and speed on a 1 MB Lisa
 
 izlisa's Lisa has 1 MB unless told otherwise (`-ram 2048`). There, opening
@@ -297,6 +326,5 @@ it, and MacPaint reads its files 16K at a time.
 
 ## Next
 
-- **Printing.**
 - **Text from the Clipboard:** `TextBox` and the Lisa's universal text.
 - **Cursors.** The tool's cursor is set only while MacPaint has the mouse.

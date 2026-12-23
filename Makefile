@@ -31,6 +31,8 @@
 #   test-clipboard does the same with Revert and with the Clipboard, between
 #             two documents: out/test-clipboard.png and
 #             out/work/clipboard-*.png
+#   test-print does the same with an ImageWriter, at high and low
+#             resolution: the pages are out/work/print-page_*.png
 #   help      lists the targets
 #   clean     removes out/, everything made here
 #   distclean also removes what was fetched: fetched/
@@ -80,6 +82,7 @@ OFFICE := $(O)/682-0096-B_Office_System_3.1_1.dc42 \
   $(O)/682-0100-B_Office_System_3.1_5.dc42
 WORKSHOP := $(C)/workshop.image
 INSTALLED := $(C)/office.image
+PRINTER   := $(C)/printer.image
 
 # What the build takes from Workshop diskettes 8 and 9, DISKETTE:NAME:LISANAME
 COPIES := $(WS8):TKLIB.Obj:TKLIB.OBJ $(WS8):TK2LIB.Obj:TK2LIB.OBJ \
@@ -95,7 +98,7 @@ STAGED := $(STAGE)/PAINT-PAINTASM.TEXT $(STAGE)/PAINT-LPASM.TEXT \
   $(STAGE)/PAINT-ICON.TEXT $(STAGE)/PAINT-MAKE.TEXT
 DISKTOOLS := $(H)/lisavol.py $(H)/dc42vol.py $(H)/lisaget.py
 
-.PHONY: all fetch workshop office build diskette test test-menus test-dialogs test-clipboard clean distclean help
+.PHONY: all fetch workshop office build diskette test test-menus test-dialogs test-clipboard test-print clean distclean help
 all: diskette
 fetch: $(EMU) $(WS) $(WS8) $(WS9) $(OFFICE)
 workshop: fetch $(WORKSHOP)
@@ -268,3 +271,17 @@ test-clipboard: diskette $(P)/test-clipboard.script | $(W)
 	  -script $(call script,test-clipboard.script) -png $(OUT)/test-clipboard.png | tail -1; \
 	mv clipboard-*.png ..; rm los.image LisaPaint.dc42
 	@echo "out/test-clipboard.png: the document, reopened"
+
+# The same disk, with an ImageWriter on the serial port B in Preferences
+$(PRINTER): $(INSTALLED) $(P)/printer.script | $(W)
+	mkdir -p $(W)/printer; cd $(W)/printer; cp $(INSTALLED) los.image; \
+	$(EMU) -pram "" -serial-b imagewriter:none -profile los.image -frames 1 \
+	  -script $(call script,printer.script) | tail -1; \
+	mv los.image $@
+
+test-print: diskette $(PRINTER) $(P)/test-print.script | $(W)
+	mkdir -p $(W)/print; cd $(W)/print; cp $(PRINTER) los.image; cp $(OUT)/LisaPaint.dc42 LisaPaint.dc42; \
+	$(EMU) -pram "" -ram 2048 -serial-b imagewriter:print-page -profile los.image -frames 1 \
+	  -script $(call script,test-print.script) -png $(OUT)/test-print.png | tail -1; \
+	mv print-*.png ..; rm los.image LisaPaint.dc42
+	@echo "out/work/print-page_*.png: the pages; out/test-print.png: the document, reopened"

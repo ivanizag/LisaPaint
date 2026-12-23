@@ -158,6 +158,11 @@ VAR
     hostLive:       BOOLEAN;
     hostCursor:     BOOLEAN;    { MacPaint may set the cursor }
 
+  { while MacPaint prints: the printer's port, and where the page, of 8 by
+    10 inches, is on its paper }
+    printPort:      GrafPtr;
+    printPage:      Rect;
+
   { the first of MacPaint's alerts that UPaint has not shown yet, or 0 }
     alertWanted:    INTEGER;
 
@@ -424,6 +429,7 @@ VAR
     dlgRects:   ARRAY [1..3] OF Rect;
     dlgNames:   ARRAY [1..3] OF STRING[31];     { a button's title, or '' }
     dlgQuit:    INTEGER;        { the item that leaves it as it was }
+    printRow:   LONGINT;        { rows of the page printed, 144 to the inch }
     lastKind:   INTEGER;        { HostEvent's answer to GetNextEvent }
     ctlForced:  BOOLEAN;        { the Cancel button is pressed for the user }
     pressPending: BOOLEAN;      { the mouse is to be read where it was pressed, }
@@ -624,6 +630,7 @@ BEGIN
     nWindows := 0;
     nControls := 0;
     alertWanted := 0;
+    printPort := NIL;
     dlgAlive := FALSE;
     dlgUnder := NIL;
     ctlForced := FALSE;
@@ -846,6 +853,13 @@ VAR area: Rect;
 BEGIN
     { The polygons' loop waits here, which any key ends: what is not for
       MacPaint is a key to it, so that it ends and the ToolKit gets the event }
+    IF printPort <> NIL THEN
+        BEGIN
+        { it looks for a press on its Cancel button, which is not shown }
+        event.what := nullEvent;
+        GetNextEvent := FALSE;
+        EXIT(GetNextEvent);
+        END;
     kind := evOther;
     ch := CHR(0);
     shifted := FALSE;
@@ -1899,7 +1913,60 @@ PROCEDURE PrDrvrClose;              BEGIN END;
 FUNCTION  PrDrvrVers{: INTEGER};    BEGIN PrDrvrVers := 2; END;
 PROCEDURE PrNoPurge;                BEGIN END;
 PROCEDURE PrPurge;                  BEGIN END;
-PROCEDURE PrCtlCall{(iWhichCtl: INTEGER; lParam1, lParam2, lParam3: LONGINT)};  BEGIN END;
+
+{ The printer driver's calls. MacPaint's PrintDoc sends the page from the top
+  in strips, of 576 dots at 72 to the inch or, made twice as fine and
+  smoothed, of 1152 at 144: each goes below the one before, to the port of
+  the Lisa's printer, at its size. It is copied through the process's own
+  memory, as to a window, and 576 dots at a time: the Lisa's print server
+  hangs on a bitmap of 1152 }
+PROCEDURE PrCtlCall{(iWhichCtl: INTEGER; lParam1, lParam2, lParam3: LONGINT)};
+CONST
+    prBits = 4;             { iPrBitsCtl }
+VAR src:    ^BitMap;
+    area:   ^Rect;
+    strip:  BitMap;
+    dst:    Rect;
+    save:   GrafPtr;
+    from, into: BytePtr;
+    rows, scale, part, i: INTEGER;
+    pageH, pageV: LONGINT;
+BEGIN
+    IF printPort <> NIL THEN
+        IF iWhichCtl <> prBits THEN
+            printRow := 0
+        ELSE
+            BEGIN
+            src := POINTER(lParam1);
+            area := POINTER(lParam2);
+            rows := area^.bottom - area^.top;
+            strip.baseAddr := @bandBuf;
+            strip.rowBytes := 72;
+            SetRect(strip.bounds, 0, 0, 576, rows);
+            scale := 1152 DIV (area^.right - area^.left);
+            pageH := printPage.right - printPage.left;
+            pageV := printPage.bottom - printPage.top;
+            dst.top := printPage.top + printRow * pageV DIV 1440;
+            printRow := printRow + rows * scale;
+            dst.bottom := printPage.top + printRow * pageV DIV 1440;
+            GetPort(save);
+            SetPort(printPort);
+            { scale is 1 for the two halves of a fine strip, 2 for a whole one }
+            FOR part := 0 TO 2 - scale DO
+                BEGIN
+                FOR i := 0 TO rows - 1 DO
+                    BEGIN
+                    from := POINTER(ORD(src^.baseAddr) + ORD4(i) * src^.rowBytes + part * 72);
+                    into := POINTER(ORD(@bandBuf) + ORD4(i) * 72);
+                    MoveLeft(from^, into^, 72);
+                    END;
+                dst.left := printPage.left + part * pageH DIV 2;
+                dst.right := printPage.left + (part + scale) * pageH DIV 2;
+                CopyBits(strip, printPort^.portBits, strip.bounds, dst, srcCopy, NIL);
+                END;
+            SetPort(save);
+            END;
+END;
 
 
 { ---------------------------------------------------------- Standard File }

@@ -72,10 +72,17 @@ TYPE
 
         FUNCTION  {TPaintView.}CREATE(object: TObject; itsHeap: THeap; itsPanel: TPanel): TPaintView;
         PROCEDURE {TPaintView.}Draw; OVERRIDE;
+        FUNCTION  {TPaintView.}MaxPageToPrint: LONGINT; OVERRIDE;
         PROCEDURE {TPaintView.}ShowAll;
         PROCEDURE {TPaintView.}InHost(PROCEDURE Act);
         FUNCTION  {TPaintView.}StoreDoc: BOOLEAN;
         PROCEDURE {TPaintView.}StartPaint;
+        END;
+
+    { Prints the document's page, not what the view shows: MacPaint's screen }
+    TPagePrint = SUBCLASS OF TPrintManager
+        FUNCTION  {TPagePrint.}CREATE(object: TObject; itsHeap: THeap): TPagePrint;
+        PROCEDURE {TPagePrint.}DrawPage; OVERRIDE;
         END;
 
     { What was cut or copied, on the Lisa's Clipboard: a bitmap. From its Draw
@@ -257,8 +264,8 @@ METHODS OF TPaintView;
         IF object = NIL THEN
             object := NewObject(itsHeap, THISCLASS);
         SetLRect(extent, 0, menuHeight, screenWidth, screenHeight);
-        { no print manager yet: the standard one is in UDialog }
-        SELF := TPaintView(itsPanel.NewView(object, extent, NIL, stdMargins, FALSE));
+        SELF := TPaintView(itsPanel.NewView(object, extent, TPagePrint.CREATE(NIL, itsHeap),
+                                            stdMargins, FALSE));
         SELF.docBytes := 0;
         FOR i := 1 TO maxArrays DO
             SELF.blocks[i] := NIL;
@@ -317,6 +324,7 @@ METHODS OF TPaintView;
         offset, n, i: LONGINT;
         k:          INTEGER;
         savePort:   GrafPtr;
+        pages:      TPagePrint;
     BEGIN
         GetPort(savePort);
         MPHost(NIL, 0, 0);
@@ -341,8 +349,24 @@ METHODS OF TPaintView;
             END;
         refused := NOT started;
         paintView := SELF;
+        IF SELF.printManager = NIL THEN
+            BEGIN
+            { a document made before LisaPaint could print }
+            pages := TPagePrint.CREATE(NIL, SELF.Heap);
+            SELF.printManager := pages;
+            SELF.isPrintable := TRUE;
+            SELF.panel.window.panelToPrint := SELF.panel;
+            pages.Init(SELF, stdMargins);
+            { which gives it the paper's measures }
+            SELF.ReactToPrinterChange;
+            END;
         SetPort(savePort);
         thePad.Focus;
+    END;
+
+    FUNCTION  {TPaintView.}MaxPageToPrint{: LONGINT};
+    BEGIN
+        MaxPageToPrint := 1;
     END;
 
     { MacPaint's screen. MacPaint is started the first time it is shown }
@@ -351,7 +375,9 @@ METHODS OF TPaintView;
         srcRect:    Rect;
         top:        INTEGER;
         dstLRect:   LRect;
+        first:      BOOLEAN;
     BEGIN
+        first := NOT started;
         IF NOT started AND NOT refused THEN
             SELF.StartPaint;
         SetLRect(dstLRect, 0, 0, screenWidth, screenHeight);
@@ -366,7 +392,10 @@ METHODS OF TPaintView;
                 thePad.DrawLBits(bits, srcRect, dstLRect, srcCopy, NIL);
                 top := srcRect.bottom;
                 END;
-            MPShown;
+            { later, this may be only the part of the window a dialog was
+              over: MPShowAll still has to show what changed in the rest }
+            IF first THEN
+                MPShown;
             END
         ELSE
             FillLRect(dstLRect, lPatGray);
@@ -403,6 +432,55 @@ METHODS OF TPaintView;
 
     BEGIN
         SELF.panel.OnAllPadsDo(ActOnThePad);
+    END;
+
+END;
+
+
+METHODS OF TPagePrint;
+
+    FUNCTION  {TPagePrint.}CREATE{(object: TObject; itsHeap: THeap): TPagePrint};
+    BEGIN
+        IF object = NIL THEN
+            object := NewObject(itsHeap, THISCLASS);
+        SELF := TPagePrint(TPrintManager.CREATE(object, itsHeap));
+    END;
+
+    { MacPaint's page is 8 by 10 inches: in the middle of what the printer
+      can print of the paper, or smaller, in proportion, if it does not fit }
+    PROCEDURE {TPagePrint.}DrawPage;
+    VAR paper, page: Rect;
+        res:        Point;
+        wide, high, paperH, paperV: LONGINT;
+        port:       GrafPtr;
+    BEGIN
+        IF started THEN
+            BEGIN
+            paper := SELF.printerMetrics.printRect;
+            res := SELF.printerMetrics.res;
+            wide := 8 * ORD4(res.h);
+            high := 10 * ORD4(res.v);
+            paperH := paper.right - paper.left;
+            paperV := paper.bottom - paper.top;
+            IF high > paperV THEN
+                BEGIN
+                wide := wide * paperV DIV high;
+                high := paperV;
+                END;
+            IF wide > paperH THEN
+                BEGIN
+                high := high * paperH DIV wide;
+                wide := paperH;
+                END;
+            page.left := paper.left + (paperH - wide) DIV 2;
+            page.top := paper.top + (paperV - high) DIV 2;
+            page.right := page.left + wide;
+            page.bottom := page.top + high;
+            GetPort(port);
+            MPHost(NIL, 0, 0);
+            MPPrint(port, page, wide >= 1152);
+            SetPort(port);
+            END;
     END;
 
 END;

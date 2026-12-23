@@ -59,7 +59,7 @@ PROCEDURE MPIdle;
 { Copies what has changed of MacPaint's screen to the window MPHost gave }
 PROCEDURE MPShowAll;
 
-{ The view has just shown all of MacPaint's screen }
+{ The view has shown all of MacPaint's screen, for the first time }
 PROCEDURE MPShown;
 
 { For the Lisa's Clipboard: what the last Cut or Copy took, FALSE if it was
@@ -75,3 +75,8 @@ FUNCTION  MPClipPut(addr: LONGINT): BOOLEAN;
 CONST
     memFull = 2110;
 FUNCTION  MPAlert: INTEGER;
+
+{ Prints the page with MacPaint's own PrintDoc, to port, the printer's, in
+  page there: fine for its smoothed print, of 144 dots to the inch, if the
+  page is not too detailed for the memory of the Lisa }
+PROCEDURE MPPrint(port: GrafPtr; page: Rect; fine: BOOLEAN);
