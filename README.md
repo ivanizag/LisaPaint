@@ -296,8 +296,11 @@ key, which ends the polygon.
   bitmap 1152 dots wide.
 - **MacPaint's data segment** is logical segment 10: with 12, which the
   printing library uses, its dialogs did not open.
-- **Sideways at high resolution** nothing is printed, not even a frame and a
-  line of text drawn without MacPaint. At low resolution it is.
+- **Sideways at high resolution** the first ten rows of the paper are left
+  empty when the page would reach them. The print server draws in bands 112
+  dots wide, and QuickDraw, scaling a strip, starts each row of a band as far
+  back as the strip's left edge. On the first rows that is before the band's
+  memory segment: the server got a bus error and nothing was printed.
 - **izlisa's ImageWriter** (at the pinned commit) does not return the head
   on a line feed. The Lisa's driver sends no carriage returns, so where
   something starts at the left edge of the paper the lines after the first go
@@ -309,7 +312,7 @@ key, which ends the polygon.
 - **A document made before this step** has no print manager in its heap: it
   gets one when it is opened.
 
-`make test-print` prints a page at both resolutions.
+`make test-print` prints a page at both resolutions, and one sideways.
 
 ## Step 12: the tool's cursor (done)
 
@@ -342,6 +345,13 @@ the button up only moves the pointer.
 `make test-calculator` pastes the Calculator's tape, and `make test-text` the
 name of the Clock's icon.
 
+## Step 14: held keys (done)
+
+- **`GetKeys`** tells MacPaint of Shift and Option, read from the Lisa's
+  keyboard with `KeyIsDown`: Option scrolls with the pencil in FatBits (the
+  cursor is then the hand), and Shift makes Trace Edges' wider shadow.
+- izlisa's scripts cannot hold a key, so no test covers this.
+
 ## Memory and speed on a 1 MB Lisa
 
 izlisa's Lisa has 1 MB unless told otherwise (`-ram 2048`). There, opening
@@ -359,5 +369,3 @@ it, and MacPaint reads its files 16K at a time.
 
 - **Introduction and Short Cuts:** their pictures are not in MacPaint's
   source.
-- **`GetKeys`** says no key is down: Option does not scroll with the pencil
-  in FatBits, nor Shift make a wider shadow.

@@ -40,9 +40,10 @@ PROCEDURE MPHost(port: GrafPtr; h, v: INTEGER);
 { The mouse pressed at a point of MacPaint's screen }
 PROCEDURE MPMouseDown(h, v: INTEGER; modifiers: INTEGER; again: BOOLEAN);
 
-{ Whether the cursor is the tool's at a point of MacPaint's screen: it is in
-  MacPaint's window, and not in a selection. MPSetCursor sets it }
-FUNCTION  MPCursor(h, v: INTEGER): BOOLEAN;
+{ The cursor at a point of MacPaint's screen: 0 is the arrow, 1 the tool's,
+  in MacPaint's window and not in a selection, and 2 the hand the pencil is
+  while Option is down in FatBits. MPSetCursor sets 1 or 2 }
+FUNCTION  MPCursor(h, v: INTEGER): INTEGER;
 PROCEDURE MPSetCursor;
 
 { A key }

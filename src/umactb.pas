@@ -959,11 +959,20 @@ BEGIN
     TickCount := Millis * 3 DIV 50;
 END;
 
+{ Of the keys, only the two MacPaint looks at, by their codes there: Shift
+  for a wider shadow, Option to scroll FatBits with the pencil }
 PROCEDURE MacGetKeys{(VAR keys: KeyMap)};
+CONST macShift = 63; macOption = 61;
 VAR i: INTEGER;
+    shift, option: BOOLEAN;
 BEGIN
     FOR i := 0 TO 127 DO
         keys[i] := FALSE;
+    KeysHeld(shift, option);
+    IF shift THEN
+        BitSet(@keys, macShift);
+    IF option THEN
+        BitSet(@keys, macOption);
 END;
 
 FUNCTION  GetDoubleTime{: LONGINT};     BEGIN GetDoubleTime := 30; END;

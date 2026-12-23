@@ -26,6 +26,9 @@ PROCEDURE MouseAt(VAR pt: Point);
 { TRUE while the button is still down since it was pressed }
 FUNCTION  MouseStillDown: BOOLEAN;
 
+{ Whether a Shift key and an Option key are down now }
+PROCEDURE KeysHeld(VAR shift, option: BOOLEAN);
+
 { The next event, for a loop of MacPaint's that waits for one: evNone, or a
   press at a point of area, a release or a key, which it takes from the
   queue. Any other is the ToolKit's (a press elsewhere, an Apple key, the
@@ -82,6 +85,14 @@ END;
 FUNCTION  MouseStillDown{: BOOLEAN};
 BEGIN
     MouseStillDown := StillDown;
+END;
+
+PROCEDURE KeysHeld{(VAR shift, option: BOOLEAN)};
+CONST { the keyboard's codes: both Shifts have one }
+    leftOption = 104; rightOption = 78; anyShift = 126;
+BEGIN
+    shift := KeyIsDown(anyShift);
+    option := KeyIsDown(leftOption) OR KeyIsDown(rightOption);
 END;
 
 FUNCTION  HostEvent{(port: GrafPtr; area: Rect; VAR pt: Point; VAR ch: CHAR;

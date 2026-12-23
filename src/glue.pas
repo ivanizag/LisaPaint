@@ -351,7 +351,7 @@ END;
 
 { As TrackCursor finds it. inSel is from the last Track, which MPIdle calls
   while there is a selection }
-FUNCTION  MPCursor{(h, v: INTEGER): BOOLEAN};
+FUNCTION  MPCursor{(h, v: INTEGER): INTEGER};
 VAR savePort: GrafPtr;
     pt: Point;
 BEGIN
@@ -360,8 +360,13 @@ BEGIN
     SetPortBits(docBits);
     SetPt(pt, h, v);
     GlobalToLocal(pt);
-    MPCursor := windOpen AND PtInRect(pt, myWind.port.portRect)
-        AND NOT ((selFlag OR maskFlag) AND inSel);
+    MPCursor := 0;
+    IF windOpen AND PtInRect(pt, myWind.port.portRect)
+        AND NOT ((selFlag OR maskFlag) AND inSel) THEN
+        IF fatScroll THEN
+            MPCursor := 2
+        ELSE
+            MPCursor := 1;
     SetPort(savePort);
 END;
 
@@ -372,7 +377,8 @@ END;
 
 PROCEDURE MPIdle;
 BEGIN
-    IF textFlag OR selFlag OR maskFlag THEN
+    { the pencil in FatBits may become the hand, or no longer be it }
+    IF textFlag OR selFlag OR maskFlag OR (fatFlag AND (theTool = pencilTool)) THEN
         Track;
 END;
 

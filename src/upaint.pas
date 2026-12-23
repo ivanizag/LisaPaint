@@ -35,7 +35,7 @@ CONST
     editPaste    = 3005;
     editClear    = 3006;        { Clear, which is the ToolKit's uClear }
     notSaved     = 315;         { the error of a page that could not be saved: no memory }
-    paintCursor  = 100;         { MacPaint's, to the ToolKit: its firstUserCursor }
+    paintCursor  = 100;         { MacPaint's, to the ToolKit, plus MPCursor's number: from its firstUserCursor }
     phNoMemory   = 1101;        { our alerts, in the phrase file }
     phPicTrouble    = 1102;
     phClipTrouble = 1103;
@@ -180,7 +180,7 @@ METHODS OF TPaintProcess;
 
     PROCEDURE {TPaintProcess.}DoCursorChange{(cursorNumber: TCursorNumber)};
     BEGIN
-        IF cursorNumber = paintCursor THEN
+        IF cursorNumber > paintCursor THEN
             MPSetCursor
         ELSE IF cursorNumber <> noCursor THEN
             SUPERSELF.DoCursorChange(cursorNumber);
@@ -395,11 +395,15 @@ METHODS OF TPaintView;
 
     { The tool's cursor over the page, the arrow elsewhere }
     FUNCTION  {TPaintView.}CursorAt{(mouseLPt: LPoint): TCursorNumber};
+    VAR cursor: INTEGER;
     BEGIN
         CursorAt := arrowCursor;
         IF started THEN
-            IF MPCursor(mouseLPt.h, mouseLPt.v) THEN
-                CursorAt := paintCursor;
+            BEGIN
+            cursor := MPCursor(mouseLPt.h, mouseLPt.v);
+            IF cursor > 0 THEN
+                CursorAt := paintCursor + cursor;
+            END;
     END;
 
     { MacPaint's screen. MacPaint is started the first time it is shown }
@@ -482,6 +486,7 @@ METHODS OF TPagePrint;
     { MacPaint's page is 8 by 10 inches: in the middle of what the printer
       can print of the paper, or smaller, in proportion, if it does not fit }
     PROCEDURE {TPagePrint.}DrawPage;
+    CONST topRows = 10;
     VAR paper, page: Rect;
         res:        Point;
         wide, high, paperH, paperV: LONGINT;
@@ -495,6 +500,16 @@ METHODS OF TPagePrint;
             high := 10 * ORD4(res.v);
             paperH := paper.right - paper.left;
             paperV := paper.bottom - paper.top;
+            { sideways the print server draws the page in bands 112 dots wide,
+              and QuickDraw, scaling a strip, starts each row of a band as far
+              back as the strip's left edge: up to 9 rows before. On the first
+              rows that is before the band's segment, and the server dies with
+              nothing printed }
+            IF (paperH > paperV) AND (high > paperV - 2 * topRows) THEN
+                BEGIN
+                paper.top := paper.top + topRows;
+                paperV := paperV - topRows;
+                END;
             IF high > paperV THEN
                 BEGIN
                 wide := wide * paperV DIV high;
