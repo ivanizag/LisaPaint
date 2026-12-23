@@ -41,6 +41,9 @@ What changes, and nothing else:
 - Lasso puts altBuf back when there is no memory for its mask (LASSO_FIX).
   MacPaint left it with what the lasso took, and the next thing painted took
   that for the page.
+- EditDoc reads the mouse up to twice before the tool reads where to start.
+  All of them get the point that was pressed (PRESS_FIX): on the Macintosh
+  they were at once, and here a dragged selection was left behind.
 """
 import os
 import re
@@ -70,6 +73,9 @@ LASSO_FIX = """  IF NOT AllocMask THEN
       SetRect(selRect,0,0,0,0);
       GOTO 9;
     END;"""
+
+PRESS = '  GetFatMouse(pt);      { not gridded }'
+PRESS_FIX = '  MacPressAgain;\n' + PRESS + '\n  MacPressAgain;'
 
 HEADER = """UNIT UMacPaint;
 
@@ -172,6 +178,8 @@ def main(src, glueint, dst):
     out.insert(out.index(SCROLL) + 1, SCROLL_FIX)
     lasso = next(k for k, l in enumerate(out) if l.startswith('PROCEDURE Lasso('))
     out[out.index(LASSO, lasso)] = LASSO_FIX
+    assert out.count(PRESS) == 1
+    out[out.index(PRESS)] = PRESS_FIX
 
     # for finding faults: LPTRACE=Name,Name:expr,... traces the start of
     # each of those procedures (nested ones too) to the file LPTRACE,

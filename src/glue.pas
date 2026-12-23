@@ -30,7 +30,7 @@ VAR clipBits: BitMap;           { what Cut or Copy takes, }
 
 VAR docFile: Str255;         { the document, as a file of UMacTB's }
 
-FUNCTION  MPInit{(title: Str255): BOOLEAN};
+FUNCTION  MPInit{: BOOLEAN};
 VAR ready: BOOLEAN;
 BEGIN
     ready := MacInit;
@@ -38,13 +38,9 @@ BEGIN
     IF NOT ready THEN
         alertWanted := memFull;
     heapJam := FALSE;
-    { the document's file is named as the document, as MacPaint's window
-      will be }
-    IF LENGTH(title) = 0 THEN
-        title := 'LisaPaint';
-    IF LENGTH(title) > 63 THEN
-        title := COPY(title, 1, 63);
-    docFile := title;
+    { not the document's own name, which could be that of one of MacPaint's
+      work files, Paint1 and Paint2: it would be painted over }
+    docFile := 'The document';
 END;
 
 { The document's file, open, or 0 }
@@ -373,6 +369,11 @@ END;
 PROCEDURE MPSetCursor;
 BEGIN
     SetCursor(toolCursor);
+END;
+
+FUNCTION  MPObscured{: BOOLEAN};
+BEGIN
+    MPObscured := CurHidden;
 END;
 
 PROCEDURE MPIdle;

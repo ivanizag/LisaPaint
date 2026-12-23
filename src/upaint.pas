@@ -25,6 +25,8 @@ CONST
     screenWidth  = 512;         { the Macintosh's screen, which MacPaint is laid out on }
     screenHeight = 342;
     menuHeight   = 20;          { MacPaint's menu bar, which is the Lisa's: not shown }
+    barWide      = 22;          { what a new window has for the strips at its edges }
+    barHigh      = 8;
     paintKind    = 1;           { the panel's selection: MacPaint has the mouse }
     blockBytes   = 512;         { the document is kept in blocks of 512 bytes, }
     arrayBlocks  = 48;          { 48 in each TArray: a heap object must be under 32K }
@@ -117,6 +119,7 @@ TYPE
         PROCEDURE {TPaintSelection.}TypeKey(ch: CHAR);
         PROCEDURE {TPaintSelection.}KeyChar(ch: CHAR); OVERRIDE;
         PROCEDURE {TPaintSelection.}KeyBack(fWord: BOOLEAN); OVERRIDE;
+        PROCEDURE {TPaintSelection.}KeyForward(fWord: BOOLEAN); OVERRIDE;
         PROCEDURE {TPaintSelection.}KeyReturn; OVERRIDE;
         PROCEDURE {TPaintSelection.}KeyEnter(dh, dv: INTEGER); OVERRIDE;
         END;
@@ -194,6 +197,9 @@ METHODS OF TPaintProcess;
         IF currentWindow <> NIL THEN
             IF currentWindow.IsActive THEN
                 SELF.TrackCursor;
+        { MacPaint hides it from the text being typed, until the mouse moves }
+        IF MPObscured THEN
+            ObscureCursor;
     END;
 
 END;
@@ -272,7 +278,10 @@ METHODS OF TPaintWindow;
         panel := TPanel.CREATE(NIL, heap, SELF, 40, 40, [], []);
         view := TPaintView.CREATE(NIL, heap, panel);
         selection := panel.selection.FreedAndReplacedBy(TPaintSelection.CREATE(NIL, heap, view));
-        SetPt(size, screenWidth, screenHeight - menuHeight);
+        { and the strips where scroll bars would be. The lower one gets less
+          than it takes, for the window to fit on the Lisa's screen: what it
+          hides is the grey under the patterns }
+        SetPt(size, screenWidth + barWide, screenHeight - menuHeight + barHigh);
         SELF.ResizeTo(size);
     END;
 
@@ -344,16 +353,14 @@ METHODS OF TPaintView;
 
     { Starts MacPaint, with the page the document has }
     PROCEDURE {TPaintView.}StartPaint;
-    VAR title:      S255;
-        offset, n, i: LONGINT;
+    VAR offset, n, i: LONGINT;
         k:          INTEGER;
         savePort:   GrafPtr;
         pages:      TPagePrint;
     BEGIN
         GetPort(savePort);
         MPHost(NIL, 0, 0);
-        SELF.panel.window.GetTitle(title);
-        started := MPInit(title);
+        started := MPInit;
         clipMine := FALSE;
         IF started THEN
             BEGIN
@@ -487,9 +494,10 @@ METHODS OF TPagePrint;
       can print of the paper, or smaller, in proportion, if it does not fit }
     PROCEDURE {TPagePrint.}DrawPage;
     CONST topRows = 10;
+        gapRows = 80;           { of 144 to the inch }
     VAR paper, page: Rect;
         res:        Point;
-        wide, high, paperH, paperV: LONGINT;
+        wide, high, paperH, paperV, skip: LONGINT;
         port:       GrafPtr;
     BEGIN
         IF started THEN
@@ -500,28 +508,38 @@ METHODS OF TPagePrint;
             high := 10 * ORD4(res.v);
             paperH := paper.right - paper.left;
             paperV := paper.bottom - paper.top;
-            { sideways the print server draws the page in bands 112 dots wide,
-              and QuickDraw, scaling a strip, starts each row of a band as far
-              back as the strip's left edge: up to 9 rows before. On the first
-              rows that is before the band's segment, and the server dies with
-              nothing printed }
-            IF (paperH > paperV) AND (high > paperV - 2 * topRows) THEN
+            { the server says 96 by 64 for its sideways page of 144 by 96 }
+            IF res.v = 64 THEN
                 BEGIN
-                paper.top := paper.top + topRows;
-                paperV := paperV - topRows;
+                wide := wide * 3 DIV 2;
+                high := high * 3 DIV 2;
                 END;
-            IF high > paperV THEN
+            { rows at the top of the paper to keep out of }
+            IF (res.v = 64) OR (res.h = res.v) THEN
+                { sideways the print server draws the page in bands 112 dots
+                  wide, and QuickDraw, scaling a strip, starts each row of a
+                  band as far back as the strip's left edge: up to 9 rows
+                  before. On the first rows that is before the band's segment,
+                  and the server dies with nothing printed }
+                skip := topRows
+            ELSE
+                { upright, those above the print head when a sheet starts: the
+                  server feeds a whole sheet to print there }
+                skip := gapRows * res.v DIV 144;
+            IF high > paperV - skip THEN
                 BEGIN
-                wide := wide * paperV DIV high;
-                high := paperV;
+                wide := wide * (paperV - skip) DIV high;
+                high := paperV - skip;
                 END;
             IF wide > paperH THEN
                 BEGIN
                 high := high * paperH DIV wide;
                 wide := paperH;
                 END;
+            IF (paperV - high) DIV 2 > skip THEN
+                skip := (paperV - high) DIV 2;
             page.left := paper.left + (paperH - wide) DIV 2;
-            page.top := paper.top + (paperV - high) DIV 2;
+            page.top := paper.top + skip;
             page.right := page.left + wide;
             page.bottom := page.top + high;
             GetPort(port);
@@ -842,6 +860,12 @@ METHODS OF TPaintSelection;
     END;
 
     PROCEDURE {TPaintSelection.}KeyBack{(fWord: BOOLEAN)};
+    BEGIN
+        SELF.TypeKey(CHR(8));
+    END;
+
+    { Shift and Backspace, which MacPaint does not tell from Backspace }
+    PROCEDURE {TPaintSelection.}KeyForward{(fWord: BOOLEAN)};
     BEGIN
         SELF.TypeKey(CHR(8));
     END;

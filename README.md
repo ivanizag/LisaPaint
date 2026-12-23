@@ -4,7 +4,7 @@ On the way to a port of MacPaint 1.3 (Bill Atkinson's, from the Computer
 History Museum's release, `third_party/macpaint/`, "made available only for
 non-commercial use") to the Apple Lisa
 Office System, as a ToolKit application. It is built the way
-`../ehBasicLisa` is: with the Lisa Workshop 3.0, in the izlisa emulator.
+[ehBasicLisa](https://github.com/ivanizag/EhBasicLisa) is: with the Lisa Workshop 3.0, in the izlisa emulator.
 
 ## Step 1: a ToolKit painting test (done)
 
@@ -35,16 +35,33 @@ Found along the way:
 
 ## Build
 
-    make            # out/LisaPaint.dc42
-    make test       # opens it, paints, scrolls, puts it away, reopens:
-                    # out/work/test-*.png, out/test.png
-    make test-dialogs # MacPaint's dialogs and Show Page: out/work/dialogs-*.png
-    make test-clipboard # Revert, and Copy and Paste between two documents:
-                    # out/work/clipboard-*.png
-    make test-menus # chooses from MacPaint's menus: out/work/menus-*.png
+It needs GNU make, bash, git, curl, `shasum`, Python 3 and Go (the version
+in `scripts/host/un7z/go.mod`, or later), and the network the first time:
+izlisa from GitHub, Apple's diskettes from a mirror of Bitsavers, and Go's
+modules. Nothing else has to be at hand: ehBasicLisa is not needed.
 
-The same requirements as ehBasicLisa. The scripts in `scripts/host` are
-ehBasicLisa's.
+    make            # out/LisaPaint.dc42, the diskette with the tool
+    make help       # all the targets, and what each step does
+
+    make test             # opens it, paints, puts it away, reopens
+    make test-menus       # chooses from MacPaint's menus
+    make test-cursors     # the cursor of each tool
+    make test-dialogs     # MacPaint's dialogs and Show Page
+    make test-clipboard   # Revert, and Copy and Paste between two documents
+    make test-calculator  # pastes the Calculator's tape
+    make test-text        # pastes text
+    make test-print       # prints on an ImageWriter
+    make test-fixes       # what was once wrong
+
+Each test takes pictures, `out/test*.png` and `out/work/*.png`. **They have
+to be looked at**: a test does not fail if a picture is wrong.
+
+To use it, insert the diskette in a Lisa with the Office System 3.1, drag the
+LisaPaint tool and LisaPaint Paper from it onto the hard disk, and tear off a
+sheet of the paper.
+
+The scripts in `scripts/host` are ehBasicLisa's, but for `macpaint2lisa.py`,
+`macpaintp2lisa.py` and `mkfont249.py`.
 
 ## Step 2: MacPaint's assembly language (done)
 
@@ -121,7 +138,8 @@ Found along the way:
   A tool that hangs leaves the screen half drawn and gives no message.
 - `LPTRACE=Name,Name:expr make` puts a trace at the start of those
   MacPaint procedures, written to the file `LPTRACE` on the boot disk.
-  To use it, set `tracing` to TRUE in `src/umouse.pas`. Tracing slows
+  To use it, set `tracing` to TRUE in `src/umouse.pas`, and remove
+  `out/stage/PAINT-MACPAINT.TEXT` if it is there. Tracing slows
   the start of each press, so scripted strokes lose their first pixels
   while it is on. `lisaget.py
   out/work/test.image LPTRACE` reads the file after `make test`.
@@ -176,8 +194,8 @@ Found along the way:
   lost its first pixels. Now the first read after a press gives the point
   that was pressed (`MacDownStart` in UMacTB).
 - **The layout.** The window shows all of MacPaint's screen but its menu
-  bar, whose menus are the Lisa's: rows 20 to 342, 512×322, with no
-  scroll bars, the way MacWorks shows a Macintosh's screen. The Office
+  bar, whose menus are the Lisa's: rows 20 to 342, 512×322 (and the strips
+  at the window's edges, see step 15), with no scroll bars, the way MacWorks shows a Macintosh's screen. The Office
   System opens new stationery at 714×281, so `BlankStationery` resizes
   the window (`TWindow.ResizeTo`); a document keeps its window's size.
   The Lisa's pixels are taller than they are wide, so pictures look
@@ -288,6 +306,11 @@ key, which ends the polygon.
   Macintosh's printer driver (`PrCtlCall`) are copied to the printer's port.
   The page is 8 by 10 inches, in the middle of the paper, or smaller if it
   does not fit.
+- **The first 80/144 inch of an upright sheet** is above the print head when
+  the sheet starts, and the server feeds a whole sheet to print there. The
+  page keeps out of it: on Letter it is 0.06 inch lower than the middle.
+- **Sideways at low resolution** the server says it has 96 by 64 dots to the
+  inch, and prints 144 by 96: `DrawPage` allows for it.
 - **At high resolution** it is MacPaint's smoothed print, of 144 dots to the
   inch. A page that packs to more than 28000 bytes is printed without
   smoothing: the print server has the whole page in memory, and a Lisa with
@@ -352,6 +375,22 @@ name of the Clock's icon.
   cursor is then the hand), and Shift makes Trace Edges' wider shadow.
 - izlisa's scripts cannot hold a key, so no test covers this.
 
+## Step 15: repairs (done)
+
+- **The document's file in memory** had the document's name, and one named
+  `Paint1` or `Paint2` was MacPaint's work file too: it opened blank and
+  could be lost. Now it is always `The document`.
+- **A dragged selection** stopped short of the pointer: `EditDoc` read the
+  mouse, and with it the point pressed, before `DragImage` did. Now all the
+  reads up to the tool's first one give that point (`MacPressAgain`).
+- **A new window** has room for the strips where scroll bars would be. A
+  document made before this keeps its window's size: drag its size box.
+- **The cursor** is hidden from the text while typing, until the mouse moves
+  (`ObscureCursor`).
+- **Shift and Backspace** is the ToolKit's `KeyForward`, and deletes too.
+
+`make test-fixes` shows them.
+
 ## Memory and speed on a 1 MB Lisa
 
 izlisa's Lisa has 1 MB unless told otherwise (`-ram 2048`). There, opening
@@ -369,3 +408,9 @@ it, and MacPaint reads its files 16K at a time.
 
 - **Introduction and Short Cuts:** their pictures are not in MacPaint's
   source.
+
+Will not be done:
+
+- **Apple with `,` or `.`**, for the size and the font, do nothing: the
+  ToolKit gives an Apple key only to the menu that has it.
+- **A window made small** cannot be scrolled.

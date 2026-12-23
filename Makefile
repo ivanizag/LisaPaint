@@ -39,6 +39,10 @@
 #             and out/work/text-*.png
 #   test-print does the same with an ImageWriter, at high and low
 #             resolution: the pages are out/work/print-page_*.png
+#   test-fixes repeats what was once wrong: a new window's size, a quick drag
+#             of a selection, Shift and Backspace, and a document named
+#             Paint1: out/test-fixes.png and out/work/fixes-*.png
+#   The tests only take pictures: they do not fail if one is wrong
 #   help      lists the targets
 #   clean     removes out/, everything made here
 #   distclean also removes what was fetched: fetched/
@@ -298,6 +302,13 @@ test-clipboard: diskette $(P)/test-clipboard.script | $(W)
 	  -script $(call script,test-clipboard.script) -png $(OUT)/test-clipboard.png | tail -1; \
 	mv clipboard-*.png ..; rm los.image LisaPaint.dc42
 	@echo "out/test-clipboard.png: the document, reopened"
+
+test-fixes: diskette $(P)/test-fixes.script | $(W)
+	mkdir -p $(W)/fixes; cd $(W)/fixes; cp $(INSTALLED) los.image; cp $(OUT)/LisaPaint.dc42 LisaPaint.dc42; \
+	$(EMU) -pram "" -ram 2048 -profile los.image -frames 1 \
+	  -script $(call script,test-fixes.script) -png $(OUT)/test-fixes.png | tail -1; \
+	mv fixes-*.png ..; rm los.image LisaPaint.dc42
+	@echo "out/test-fixes.png: the document named Paint1, reopened"
 
 # The same disk, with an ImageWriter on the serial port B in Preferences
 $(PRINTER): $(INSTALLED) $(P)/printer.script | $(W)

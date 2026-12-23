@@ -5,7 +5,7 @@
 
 { Memory for MacPaint, for a document named title: FALSE if there is
   none. First of all }
-FUNCTION  MPInit(title: Str255): BOOLEAN;
+FUNCTION  MPInit: BOOLEAN;
 
 { Bytes of the document, a MacPaint document, which it opens: from addr,
   count of them, offset bytes into it. After MPInit, before MPStart }
@@ -44,6 +44,8 @@ PROCEDURE MPMouseDown(h, v: INTEGER; modifiers: INTEGER; again: BOOLEAN);
   in MacPaint's window and not in a selection, and 2 the hand the pencil is
   while Option is down in FatBits. MPSetCursor sets 1 or 2 }
 FUNCTION  MPCursor(h, v: INTEGER): INTEGER;
+{ TRUE if it hid the cursor, until the mouse moves, since the last time }
+FUNCTION  MPObscured: BOOLEAN;
 PROCEDURE MPSetCursor;
 
 { A key }
