@@ -34,6 +34,7 @@ CONST
     editPaste    = 3005;
     editClear    = 3006;        { Clear, which is the ToolKit's uClear }
     notSaved     = 315;         { the error of a page that could not be saved: no memory }
+    paintCursor  = 100;         { MacPaint's, to the ToolKit: its firstUserCursor }
     phNoMemory   = 1101;        { our alerts, in the phrase file }
     phPicTrouble    = 1102;
     phClipTrouble = 1103;
@@ -47,6 +48,8 @@ TYPE
         FUNCTION  {TPaintProcess.}CREATE(object: TObject; itsHeap: THeap): TPaintProcess;
         FUNCTION  {TPaintProcess.}NewDocManager(volumePrefix: TFilePath; openAsTool: BOOLEAN)
                                                : TDocManager; OVERRIDE;
+        PROCEDURE {TPaintProcess.}DoCursorChange(cursorNumber: TCursorNumber); OVERRIDE;
+        PROCEDURE {TPaintProcess.}CursorAgain;
         END;
 
     TPaintDocManager = SUBCLASS OF TDocManager
@@ -72,6 +75,7 @@ TYPE
 
         FUNCTION  {TPaintView.}CREATE(object: TObject; itsHeap: THeap; itsPanel: TPanel): TPaintView;
         PROCEDURE {TPaintView.}Draw; OVERRIDE;
+        FUNCTION  {TPaintView.}CursorAt(mouseLPt: LPoint): TCursorNumber; OVERRIDE;
         FUNCTION  {TPaintView.}MaxPageToPrint: LONGINT; OVERRIDE;
         PROCEDURE {TPaintView.}ShowAll;
         PROCEDURE {TPaintView.}InHost(PROCEDURE Act);
@@ -170,6 +174,24 @@ METHODS OF TPaintProcess;
       difficulties" to the Office System }
     BEGIN
         NewDocManager := TPaintDocManager.CREATE(NIL, mainHeap, volumePrefix);
+    END;
+
+    PROCEDURE {TPaintProcess.}DoCursorChange{(cursorNumber: TCursorNumber)};
+    BEGIN
+        IF cursorNumber = paintCursor THEN
+            MPSetCursor
+        ELSE IF cursorNumber <> noCursor THEN
+            SUPERSELF.DoCursorChange(cursorNumber);
+    END;
+
+    { MacPaint may have set the cursor, or changed the tool: the ToolKit,
+      which sets it only when its number changes, is to set it again }
+    PROCEDURE {TPaintProcess.}CursorAgain;
+    BEGIN
+        SELF.ChangeCursor(noCursor);
+        IF currentWindow <> NIL THEN
+            IF currentWindow.IsActive THEN
+                SELF.TrackCursor;
     END;
 
 END;
@@ -369,6 +391,15 @@ METHODS OF TPaintView;
         MaxPageToPrint := 1;
     END;
 
+    { The tool's cursor over the page, the arrow elsewhere }
+    FUNCTION  {TPaintView.}CursorAt{(mouseLPt: LPoint): TCursorNumber};
+    BEGIN
+        CursorAt := arrowCursor;
+        IF started THEN
+            IF MPCursor(mouseLPt.h, mouseLPt.v) THEN
+                CursorAt := paintCursor;
+    END;
+
     { MacPaint's screen. MacPaint is started the first time it is shown }
     PROCEDURE {TPaintView.}Draw;
     VAR bits:       BitMap;
@@ -480,6 +511,7 @@ METHODS OF TPagePrint;
             MPHost(NIL, 0, 0);
             MPPrint(port, page, wide >= 1152);
             SetPort(port);
+            process.ChangeCursor(noCursor);
             END;
     END;
 
@@ -588,6 +620,7 @@ METHODS OF TPaintSelection;
             MPHost(NIL, 0, 0);
             SetPort(port);
             pad.Focus;
+            TPaintProcess(process).CursorAgain;
             ShowAlert;
             END;
     END;
@@ -644,6 +677,7 @@ METHODS OF TPaintSelection;
             IF ready THEN
                 BEGIN
                 paintView.InHost(Choose);
+                TPaintProcess(process).CursorAgain;
                 IF (command = editCut) OR (command = editCopy) THEN
                     SELF.PutClip;
                 ShowAlert;
@@ -740,6 +774,7 @@ METHODS OF TPaintSelection;
         IF started THEN
             BEGIN
             paintView.InHost(Press);
+            TPaintProcess(process).CursorAgain;
             ShowAlert;
             IF MPDirty THEN
                 SELF.MarkChanged;

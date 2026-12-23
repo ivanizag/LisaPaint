@@ -202,8 +202,6 @@ BEGIN
     Track;
     MacDownStart(h, v);
     ProcessTheEvent;
-    { not the hourglass: the ToolKit does not know of it }
-    MacInitCursor;
     MacDownEnd;
 END;
 
@@ -328,7 +326,6 @@ BEGIN
         MenuCommand(menu, item);
         IF menu = fontMenu THEN
             FitSize;
-        MacInitCursor;
         END;
 END;
 
@@ -340,6 +337,27 @@ BEGIN
     TrackCursor;
     hostCursor := TRUE;
     cursorFlag := TRUE;
+END;
+
+{ As TrackCursor finds it. inSel is from the last Track, which MPIdle calls
+  while there is a selection }
+FUNCTION  MPCursor{(h, v: INTEGER): BOOLEAN};
+VAR savePort: GrafPtr;
+    pt: Point;
+BEGIN
+    GetPort(savePort);
+    SetPort(@myWind);
+    SetPortBits(docBits);
+    SetPt(pt, h, v);
+    GlobalToLocal(pt);
+    MPCursor := windOpen AND PtInRect(pt, myWind.port.portRect)
+        AND NOT ((selFlag OR maskFlag) AND inSel);
+    SetPort(savePort);
+END;
+
+PROCEDURE MPSetCursor;
+BEGIN
+    SetCursor(toolCursor);
 END;
 
 PROCEDURE MPIdle;

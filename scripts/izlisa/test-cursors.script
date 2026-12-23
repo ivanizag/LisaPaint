@@ -1,0 +1,13 @@
+idle=600,20000
+disk=LisaPaint.dc42 1500 dclick=180,340 900 dclick=70,62 900 dclick=36,52 2000
+up=250,150 60 png=cursors-01.png
+click=30,52 60 up=250,150 60 png=cursors-02.png click=57,52 60 up=250,150 60 png=cursors-03.png
+click=30,74 60 up=250,150 60 png=cursors-04.png click=57,74 60 up=250,150 60 png=cursors-05.png
+click=30,96 60 up=250,150 60 png=cursors-06.png click=57,96 60 up=250,150 60 png=cursors-07.png
+click=57,118 60 up=250,150 60 png=cursors-08.png click=57,140 60 up=250,150 60 png=cursors-09.png
+click=57,184 60 up=250,150 60 png=cursors-10.png drag=150,100,250,150 200 png=cursors-11.png
+up=30,150 60 png=cursors-12.png up=600,300 60 png=cursors-13.png up=250,150 60 png=cursors-14.png
+click=57,52 60 drag=140,90,300,190 200 png=cursors-15.png up=250,150 60 png=cursors-16.png up=350,150 60 png=cursors-17.png
+key=Apple+C 300 png=cursors-18.png menu=165 60 png=cursors-19.png close 100 up=350,150 60 png=cursors-20.png
+click=30,118 60 drag=215,8,225,83 300 png=cursors-21.png click=154,118 300 up=250,220 60 png=cursors-22.png
+drag=100,8,136,67 4000 dclick=36,52 3000 up=250,150 60 png=cursors-23.png

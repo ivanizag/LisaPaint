@@ -40,6 +40,11 @@ PROCEDURE MPHost(port: GrafPtr; h, v: INTEGER);
 { The mouse pressed at a point of MacPaint's screen }
 PROCEDURE MPMouseDown(h, v: INTEGER; modifiers: INTEGER; again: BOOLEAN);
 
+{ Whether the cursor is the tool's at a point of MacPaint's screen: it is in
+  MacPaint's window, and not in a selection. MPSetCursor sets it }
+FUNCTION  MPCursor(h, v: INTEGER): BOOLEAN;
+PROCEDURE MPSetCursor;
+
 { A key }
 PROCEDURE MPKey(ch: CHAR; modifiers: INTEGER);
 

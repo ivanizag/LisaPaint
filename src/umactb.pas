@@ -1832,7 +1832,8 @@ BEGIN
     GetPicture := NIL;
 END;
 
-{ The cursor of a tool: not used yet, the Lisa's arrow stays }
+{ MacPaint declares it and does not call it: SetToolCursor makes the cursor
+  of a tool from font 249 }
 PROCEDURE MapCursor{(tool, lineSize, brush: INTEGER; dstPtr: QDPtr)};
 BEGIN
 END;

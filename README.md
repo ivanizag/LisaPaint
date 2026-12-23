@@ -311,6 +311,21 @@ key, which ends the polygon.
 
 `make test-print` prints a page at both resolutions.
 
+## Step 12: the tool's cursor (done)
+
+The cursor is the tool's whenever it is over the page, not only while
+painting, and the arrow over the palettes, a selection and everything else.
+
+- **`TPaintView.CursorAt`** tells the ToolKit so: the tool's cursor is number
+  100, the first the ToolKit leaves to applications, and
+  `TPaintProcess.DoCursorChange` sets it from MacPaint's `toolCursor`.
+- **The ToolKit sets a cursor only when its number changes.** MacPaint may
+  have set another, or changed the tool, so after a press, a key or a command
+  `CursorAgain` makes the ToolKit forget the number and look again.
+
+`make test-cursors` shows the cursors. In an emulator script `up=X,Y` with
+the button up only moves the pointer.
+
 ## Memory and speed on a 1 MB Lisa
 
 izlisa's Lisa has 1 MB unless told otherwise (`-ram 2048`). There, opening
@@ -327,4 +342,3 @@ it, and MacPaint reads its files 16K at a time.
 ## Next
 
 - **Text from the Clipboard:** `TextBox` and the Lisa's universal text.
-- **Cursors.** The tool's cursor is set only while MacPaint has the mouse.
