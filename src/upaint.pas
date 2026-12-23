@@ -82,7 +82,7 @@ TYPE
         FUNCTION  {TPaintView.}MaxPageToPrint: LONGINT; OVERRIDE;
         PROCEDURE {TPaintView.}ShowAll;
         PROCEDURE {TPaintView.}InHost(PROCEDURE Act);
-        FUNCTION  {TPaintView.}StoreDoc: BOOLEAN;
+        FUNCTION  {TPaintView.}StoreDoc(quiet: BOOLEAN): BOOLEAN;
         PROCEDURE {TPaintView.}StartPaint;
         END;
 
@@ -227,7 +227,7 @@ METHODS OF TPaintDocManager;
     BEGIN
         stored := TRUE;
         IF started THEN
-            stored := paintView.StoreDoc;
+            stored := paintView.StoreDoc(FALSE);
         IF stored THEN
             SUPERSELF.SaveVersion(error, volumePrefix, andContinue)
         ELSE
@@ -235,12 +235,19 @@ METHODS OF TPaintDocManager;
             error := notSaved;
     END;
 
+    { When the Lisa is switched off. No alert of ours then: it would wait for
+      an answer under the Office System's own message }
     PROCEDURE {TPaintDocManager.}Suspend{(VAR error: INTEGER)};
     VAR stored: BOOLEAN;
     BEGIN
+        stored := TRUE;
         IF started THEN
-            stored := paintView.StoreDoc;
-        SUPERSELF.Suspend(error);
+            stored := paintView.StoreDoc(TRUE);
+        IF stored THEN
+            SUPERSELF.Suspend(error)
+        ELSE
+            { the document would keep the page of the last time: it stays open }
+            error := notSaved;
     END;
 
     { MacPaint starts again for the next document }
@@ -306,10 +313,10 @@ METHODS OF TPaintView;
 
     { MacPaint saves the page, and its bytes go into the view's blocks: FALSE,
       after telling the user, if it could not, and they are as they were }
-    FUNCTION  {TPaintView.}StoreDoc{: BOOLEAN};
+    FUNCTION  {TPaintView.}StoreDoc{(quiet: BOOLEAN): BOOLEAN};
     VAR id: INTEGER;
         size, offset, n: LONGINT;
-        k: INTEGER;
+        i, k, need: INTEGER;
         arr: TArray;
         block: ARRAY [0..255] OF INTEGER;
     BEGIN
@@ -317,36 +324,47 @@ METHODS OF TPaintView;
         size := MPSave;
         IF (size >= 0) AND (size <= maxArrays * arrayBlocks * ORD4(blockBytes)) THEN
             BEGIN
-            FOR k := 1 TO maxArrays DO
+            { the arrays there are used again, and those missing are made before
+              any is written: if the document cannot grow, the ToolKit ends the
+              process, and what the document had is still whole }
+            need := (size + arrayBlocks * ORD4(blockBytes) - 1) DIV (arrayBlocks * ORD4(blockBytes));
+            FOR k := 1 TO need DO
+                IF SELF.blocks[k] = NIL THEN
+                    BEGIN
+                    arr := TArray.CREATE(NIL, SELF.Heap, arrayBlocks, blockBytes);
+                    SELF.blocks[k] := arr;
+                    END;
+            offset := 0;
+            FOR k := 1 TO need DO
+                FOR i := 1 TO arrayBlocks DO
+                    BEGIN
+                    n := size - offset;
+                    IF n > blockBytes THEN
+                        n := blockBytes;
+                    IF n > 0 THEN
+                        BEGIN
+                        MPGet(offset, n, ORD(@block));
+                        IF i <= SELF.blocks[k].size THEN
+                            SELF.blocks[k].PutAt(i, @block)
+                        ELSE
+                            SELF.blocks[k].InsLast(@block);
+                        END;
+                    offset := offset + blockBytes;
+                    END;
+            FOR k := need + 1 TO maxArrays DO
                 IF SELF.blocks[k] <> NIL THEN
                     BEGIN
                     SELF.blocks[k].Free;
                     SELF.blocks[k] := NIL;
                     END;
-            offset := 0;
-            k := 0;
-            WHILE offset < size DO
-                BEGIN
-                IF offset MOD (arrayBlocks * ORD4(blockBytes)) = 0 THEN
-                    BEGIN
-                    k := k + 1;
-                    arr := TArray.CREATE(NIL, SELF.Heap, arrayBlocks, blockBytes);
-                    SELF.blocks[k] := arr;
-                    END;
-                n := size - offset;
-                IF n > blockBytes THEN
-                    n := blockBytes;
-                MPGet(offset, n, ORD(@block));
-                SELF.blocks[k].InsLast(@block);
-                offset := offset + blockBytes;
-                END;
             SELF.docBytes := size;
             StoreDoc := TRUE;
             END
         ELSE
             BEGIN
             id := MPAlert;      { this says more }
-            process.Stop(phNotSaved);
+            IF NOT quiet THEN
+                process.Stop(phNotSaved);
             END;
         MPRelease;
     END;
