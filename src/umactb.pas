@@ -14,7 +14,7 @@ UNIT UMacTB;
   in a data segment of the process: nothing in them moves. Its scratch
   files, Paint1 and Paint2, are kept in handles of that heap.
 
-  Dialogs, the scrap, printing and the desk accessories are not here yet:
+  The desk accessories, and the dialogs that choose a file, are not here:
   they do nothing, or answer Cancel. }
 
 INTERFACE
@@ -241,6 +241,10 @@ PROCEDURE MacInitCursor;
 PROCEDURE MacHideCursor;
 PROCEDURE MacShowCursor;
 PROCEDURE MacObscureCursor;
+{ TRUE if MacPaint asked for that since the last time }
+FUNCTION  CurHidden: BOOLEAN;
+{ The next GetMouse gives the point that was pressed, again }
+PROCEDURE MacPressAgain;
 PROCEDURE GridMouse(hMask, vMask, hOffset, vOffset: INTEGER);
 FUNCTION  GetRgnMax: INTEGER;
 
@@ -435,6 +439,7 @@ VAR
     ctlForced:  BOOLEAN;        { the Cancel button is pressed for the user }
     pressPending: BOOLEAN;      { the mouse is to be read where it was pressed, }
     pressPt:    Point;          { here, on the screen }
+    obscured:   BOOLEAN;        { MacPaint wants the cursor hidden }
 
 
 { ---------------------------------------------------------- the heap }
@@ -623,6 +628,7 @@ BEGIN
       before anything else of the Toolbox is called }
     TraceStart;
     lastShow := 0;
+    obscured := FALSE;
     pressPending := FALSE;
     macReady := FALSE;
     hostLive := FALSE;
@@ -701,6 +707,11 @@ BEGIN
     compareMs := 0;
     rowsShown := 0;
     Trace('press', 0);
+END;
+
+PROCEDURE MacPressAgain;
+BEGIN
+    pressPending := TRUE;
 END;
 
 PROCEDURE MacDownEnd;
@@ -951,8 +962,6 @@ BEGIN
     MacStillDown := down;
 END;
 
-{ A clock in sixtieths of a second, as the Macintosh's: here a count of the
-  times the mouse is read, which is often enough for MacPaint }
 { The Macintosh's clock, in sixtieths of a second }
 FUNCTION  TickCount{: LONGINT};
 BEGIN
@@ -1099,7 +1108,18 @@ END;
   its own, out of sight }
 PROCEDURE MacHideCursor;     BEGIN END;
 PROCEDURE MacShowCursor;     BEGIN END;
-PROCEDURE MacObscureCursor;  BEGIN END;
+
+{ the ToolKit sets the cursor after MacPaint has had the key or the press }
+PROCEDURE MacObscureCursor;
+BEGIN
+    obscured := TRUE;
+END;
+
+FUNCTION  CurHidden{: BOOLEAN};
+BEGIN
+    CurHidden := obscured;
+    obscured := FALSE;
+END;
 PROCEDURE GridMouse{(hMask, vMask, hOffset, vOffset: INTEGER)};  BEGIN END;
 FUNCTION  GetRgnMax{: INTEGER};         BEGIN GetRgnMax := 0; END;
 
