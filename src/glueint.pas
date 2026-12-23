@@ -74,6 +74,8 @@ FUNCTION  MPClip(VAR bits: BitMap; VAR lasso: BOOLEAN): BOOLEAN;
 PROCEDURE MPClipDrop;
 { The picture at addr is what Paste will paste: FALSE if it is no good }
 FUNCTION  MPClipPut(addr: LONGINT): BOOLEAN;
+{ The same for size characters of text at addr }
+FUNCTION  MPTextPut(addr, size: LONGINT): BOOLEAN;
 
 { The alert MacPaint wanted to show, by its number in its resource file, or
   0; it is asked once }

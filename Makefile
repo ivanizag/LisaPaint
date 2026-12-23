@@ -33,6 +33,10 @@
 #   test-clipboard does the same with Revert and with the Clipboard, between
 #             two documents: out/test-clipboard.png and
 #             out/work/clipboard-*.png
+#   test-calculator pastes what the Lisa's Calculator copied:
+#             out/test-calculator.png and out/work/calculator-*.png
+#   test-text pastes text, the name of the Clock's icon: out/test-text.png
+#             and out/work/text-*.png
 #   test-print does the same with an ImageWriter, at high and low
 #             resolution: the pages are out/work/print-page_*.png
 #   help      lists the targets
@@ -100,7 +104,7 @@ STAGED := $(STAGE)/PAINT-PAINTASM.TEXT $(STAGE)/PAINT-LPASM.TEXT \
   $(STAGE)/PAINT-ICON.TEXT $(STAGE)/PAINT-MAKE.TEXT
 DISKTOOLS := $(H)/lisavol.py $(H)/dc42vol.py $(H)/lisaget.py
 
-.PHONY: all fetch workshop office build diskette test test-menus test-cursors test-dialogs test-clipboard test-print clean distclean help
+.PHONY: all fetch workshop office build diskette test test-menus test-cursors test-dialogs test-clipboard test-calculator test-text test-print clean distclean help
 all: diskette
 fetch: $(EMU) $(WS) $(WS8) $(WS9) $(OFFICE)
 workshop: fetch $(WORKSHOP)
@@ -266,6 +270,20 @@ test-cursors: diskette $(P)/test-cursors.script | $(W)
 	  -script $(call script,test-cursors.script) -png $(OUT)/test-cursors.png | tail -1; \
 	mv cursors-*.png ..; rm los.image LisaPaint.dc42
 	@echo "out/test-cursors.png: the document, reopened"
+
+test-calculator: diskette $(P)/test-calculator.script | $(W)
+	mkdir -p $(W)/calculator; cd $(W)/calculator; cp $(INSTALLED) los.image; cp $(OUT)/LisaPaint.dc42 LisaPaint.dc42; \
+	$(EMU) -pram "" -ram 2048 -profile los.image -frames 1 \
+	  -script $(call script,test-calculator.script) -png $(OUT)/test-calculator.png | tail -1; \
+	mv calculator-*.png ..; rm los.image LisaPaint.dc42
+	@echo "out/test-calculator.png: the document, reopened"
+
+test-text: diskette $(P)/test-text.script | $(W)
+	mkdir -p $(W)/text; cd $(W)/text; cp $(INSTALLED) los.image; cp $(OUT)/LisaPaint.dc42 LisaPaint.dc42; \
+	$(EMU) -pram "" -ram 2048 -profile los.image -frames 1 \
+	  -script $(call script,test-text.script) -png $(OUT)/test-text.png | tail -1; \
+	mv text-*.png ..; rm los.image LisaPaint.dc42
+	@echo "out/test-text.png: the document, reopened"
 
 test-dialogs: diskette $(P)/test-dialogs.script | $(W)
 	mkdir -p $(W)/dialogs; cd $(W)/dialogs; cp $(INSTALLED) los.image; cp $(OUT)/LisaPaint.dc42 LisaPaint.dc42; \

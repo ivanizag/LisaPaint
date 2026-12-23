@@ -297,8 +297,8 @@ PROCEDURE MacMoov(dh, dv: INTEGER);
 FUNCTION  ZeroScrap: LONGINT;
 FUNCTION  UnloadScrap: LONGINT;
 FUNCTION  InfoScrap: pScrapStuff;
-{ The picture at addr, of size bytes, is the scrap }
-PROCEDURE ScrapPicture(addr, size: LONGINT);
+{ What is at addr, of size bytes, is the scrap: text, or a picture }
+PROCEDURE ScrapPut(isText: BOOLEAN; addr, size: LONGINT);
 FUNCTION  MacGetScrap(h: Handle; theType: ResType; VAR offset: LONGINT): LONGINT;
 FUNCTION  MacPutScrap(length: LONGINT; theType: ResType; source: Ptr): LONGINT;
 
@@ -404,6 +404,7 @@ VAR
     nWindows:   INTEGER;
     scrap:      ScrapStuff;
     scrapName:  Str255;
+    scrapText:  BOOLEAN;        { the scrap is text, not a picture }
     ticks:      LONGINT;
     polls:      LONGINT;        { for finding faults: GetMouse's, since the press }
     shows:      LONGINT;        { ShowScreen's }
@@ -1480,7 +1481,88 @@ END;
 { ---------------------------------------------------------- text, fonts }
 
 PROCEDURE TEInit;                               BEGIN END;
-PROCEDURE TextBox{(text: Ptr; length: LONGINT; box: Rect; just: INTEGER)};  BEGIN END;
+
+{ Text in a box, in the current port's font: lines end at a return, or at the
+  last space before the box's right edge. A word wider than the box is
+  broken }
+PROCEDURE TextBox{(text: Ptr; length: LONGINT; box: Rect; just: INTEGER)};
+TYPE Chars = PACKED ARRAY [0..32000] OF CHAR;
+VAR p: ^Chars;
+    info: FontInfo;
+    size, first, lim, next, gap: INTEGER;   { the line is first to lim - 1; gap is after its last space }
+    wide, w, room, base, h: INTEGER;
+    ch: CHAR;
+    done: BOOLEAN;
+BEGIN
+    p := POINTER(ORD(text));
+    size := length;
+    GetFontInfo(info);
+    room := box.right - box.left;
+    base := box.top + info.ascent;
+    first := 0;
+    WHILE (first < size) AND (base - info.ascent < box.bottom) DO
+        BEGIN
+        lim := first;
+        gap := first;
+        wide := 0;
+        done := FALSE;
+        WHILE NOT done DO
+            IF lim >= size THEN
+                BEGIN
+                next := lim;
+                done := TRUE;
+                END
+            ELSE
+                BEGIN
+                ch := p^[lim];
+                IF ORD(ch) = 13 THEN
+                    BEGIN
+                    next := lim + 1;
+                    done := TRUE;
+                    END
+                ELSE
+                    BEGIN
+                    w := CharWidth(ch);
+                    { spaces may go over the edge: they are not drawn }
+                    IF (wide + w > room) AND (ch <> ' ') AND (lim > first) THEN
+                        BEGIN
+                        IF gap > first THEN
+                            lim := gap;
+                        next := lim;
+                        done := TRUE;
+                        END
+                    ELSE
+                        BEGIN
+                        wide := wide + w;
+                        lim := lim + 1;
+                        IF ch = ' ' THEN
+                            gap := lim;
+                        END;
+                    END;
+                END;
+        done := FALSE;
+        WHILE (lim > first) AND NOT done DO
+            IF p^[lim - 1] = ' ' THEN
+                lim := lim - 1
+            ELSE
+                done := TRUE;
+        IF lim > first THEN
+            BEGIN
+            h := box.left;
+            IF just <> teFillLeft THEN
+                BEGIN
+                w := room - TextWidth(POINTER(ORD(text)), first, lim - first);
+                IF just = teFillCenter THEN
+                    w := w DIV 2;
+                h := h + w;
+                END;
+            MoveTo(h, base);
+            DrawText(POINTER(ORD(text)), first, lim - first);
+            END;
+        first := next;
+        base := base + info.ascent + info.descent + info.leading;
+        END;
+END;
 
 { Whether the current port's font is MacPaint's own: the Macintosh kept
   the font in each port, and the Lisa's font manager has no font 249 }
@@ -1847,14 +1929,15 @@ END;
 { ---------------------------------------------------------- the scrap }
 
 { The scrap is a file in memory, which MacPaint writes and reads itself:
-  a type, a length and the data. It has pictures only, MacPaint's own: it
-  is not the Lisa's Clipboard, and goes when the document is put away }
+  a type, a length and the data. It is not the Lisa's Clipboard, which UPaint
+  copies from and to, and goes when the document is put away }
 
 FUNCTION  ZeroScrap{: LONGINT};
 VAR result: INTEGER;
 BEGIN
     scrapName := 'LisaPaint scrap';
     scrap.scrapSize := 0;
+    scrapText := FALSE;
     result := DeleteFile(0, 0, scrapName);
     ZeroScrap := MacCreateFile(0, 0, scrapName);
 END;
@@ -1868,8 +1951,8 @@ BEGIN
     InfoScrap := @scrap;
 END;
 
-{ A scrap file is 'PICT', the picture's size and the picture }
-PROCEDURE ScrapPicture{(addr, size: LONGINT)};
+{ A scrap file is 'PICT' or 'TEXT', the size and the picture or text }
+PROCEDURE ScrapPut{(isText: BOOLEAN; addr, size: LONGINT)};
 VAR ref, result: INTEGER;
     at: LONGINT;
     kind: ResType;
@@ -1879,6 +1962,9 @@ BEGIN
             BEGIN
             at := 0;
             kind := 'PICT';
+            IF isText THEN
+                kind := 'TEXT';
+            scrapText := isText;
             result := WriteData(ref, at, 4, @kind);
             IF result = 0 THEN
                 result := WriteData(ref, at, 4, @size);
@@ -1891,14 +1977,47 @@ BEGIN
 END;
 
 FUNCTION  MacGetScrap{(h: Handle; theType: ResType; VAR offset: LONGINT): LONGINT};
+VAR size, at, master: LONGINT;
+    ref, result: INTEGER;
+    room: Handle;
+    old: QDPtr;
 BEGIN
-    IF (theType = 'PICT') AND (scrap.scrapSize > 8) THEN
-        BEGIN
-        offset := 8;
-        MacGetScrap := scrap.scrapSize - 8;
-        END
+    IF (scrap.scrapSize <= 8) OR ((theType = 'TEXT') <> scrapText) THEN
+        MacGetScrap := -102         { noTypeErr }
     ELSE
-        MacGetScrap := -102;        { noTypeErr }
+        BEGIN
+        size := scrap.scrapSize - 8;
+        offset := 8;
+        MacGetScrap := size;
+        IF h <> NIL THEN
+            BEGIN
+            { h gets a block as big as the data, and its own is freed }
+            room := MacNewHandle(size);
+            IF room = NIL THEN
+                MacGetScrap := -108
+            ELSE
+                BEGIN
+                old := h^;
+                h^ := room^;
+                room^ := old;
+                master := LongAt(ORD(h^) - 4);
+                SetLongAt(ORD(h^) - 4, LongAt(ORD(old) - 4));
+                SetLongAt(ORD(old) - 4, master);
+                DisposHandle(room);
+                result := OpenFile(0, 0, scrapName, NIL, ref);
+                IF result = 0 THEN
+                    BEGIN
+                    at := 8;
+                    result := ReadData(ref, at, size, h^);
+                    IF result <> 0 THEN
+                        MacGetScrap := result;
+                    result := CloseFile(ref);
+                    END
+                ELSE
+                    MacGetScrap := result;
+                END;
+            END;
+        END;
 END;
 
 FUNCTION  MacPutScrap{(length: LONGINT; theType: ResType; source: Ptr): LONGINT};

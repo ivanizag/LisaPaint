@@ -9,6 +9,7 @@ USES
     {$U QuickDraw   } QuickDraw,
     {$U UDraw       } UDraw,
     {$U UABC        } UABC,
+    {$U UUnivText   } UTKUniversalText,
     {$U PAINT/UPAINT} UPaint;
 
 CONST

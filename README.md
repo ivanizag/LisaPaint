@@ -256,8 +256,8 @@ key, which ends the polygon.
   makes the picture that other tools can paste.
 - **Paste** takes the Clipboard's picture as MacPaint's scrap, which is the
   same thing: a QuickDraw picture. If this document put it there, MacPaint's
-  own scrap is used. If there is no picture, the ToolKit's alert says so: text
-  is not pasted yet.
+  own scrap is used. If there is no picture, it takes the
+  text (step 13), and if there is none the ToolKit's alert says so.
 - **The lasso** keeps its shape between documents: the picture has the comment,
   12345, by which MacPaint marks its own.
 - **Undo** undoes what a Cut did to the page, not to the Clipboard, as on the
@@ -326,6 +326,22 @@ painting, and the arrow over the palettes, a selection and everything else.
 `make test-cursors` shows the cursors. In an emulator script `up=X,Y` with
 the button up only moves the pointer.
 
+## Step 13: text from the Clipboard (done)
+
+- **`TPaintSelection.GetText`** reads the Clipboard's universal text with the
+  ToolKit's `TTKReadUnivText`, without its fonts and margins, up to 4096
+  characters. It becomes MacPaint's scrap, of type `TEXT`, and MacPaint
+  pastes it as on the Macintosh: until something else is done, the Font,
+  FontSize and Style menus change it.
+- **`TextBox`**, which MacPaint draws it with, is written in UMacTB: it breaks
+  lines at spaces and aligns them left, middle or right.
+- **A picture comes first**, as in MacPaint: the Calculator puts both on the
+  Clipboard, and its tape is pasted as a picture.
+- **Text alone** is what copying an icon of the desktop gives: its name.
+
+`make test-calculator` pastes the Calculator's tape, and `make test-text` the
+name of the Clock's icon.
+
 ## Memory and speed on a 1 MB Lisa
 
 izlisa's Lisa has 1 MB unless told otherwise (`-ram 2048`). There, opening
@@ -341,4 +357,7 @@ it, and MacPaint reads its files 16K at a time.
 
 ## Next
 
-- **Text from the Clipboard:** `TextBox` and the Lisa's universal text.
+- **Introduction and Short Cuts:** their pictures are not in MacPaint's
+  source.
+- **`GetKeys`** says no key is down: Option does not scroll with the pencil
+  in FatBits, nor Shift make a wider shadow.

@@ -307,8 +307,18 @@ BEGIN
     size := BitAnd(pic^.picSize, 65535);
     IF (size > 10) AND NOT EmptyRect(pic^.picFrame) THEN
         BEGIN
-        ScrapPicture(addr, size);
+        ScrapPut(FALSE, addr, size);
         MPClipPut := InfoScrap^.scrapSize = size + 8;
+        END;
+END;
+
+FUNCTION  MPTextPut{(addr, size: LONGINT): BOOLEAN};
+BEGIN
+    MPTextPut := FALSE;
+    IF size > 0 THEN
+        BEGIN
+        ScrapPut(TRUE, addr, size);
+        MPTextPut := InfoScrap^.scrapSize = size + 8;
         END;
 END;
 

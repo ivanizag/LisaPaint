@@ -17,6 +17,7 @@ USES
     {$U QuickDraw      } QuickDraw,
     {$U UDraw          } UDraw,
     {$U UABC           } UABC,
+    {$U UUnivText      } UTKUniversalText,
     {$U PAINT/UMOUSE   } UMouse,
     {$U PAINT/UMACPAINT} UMacPaint;
 
@@ -111,6 +112,7 @@ TYPE
         FUNCTION  {TPaintSelection.}NewCommand(cmdNumber: TCmdNumber): TCommand; OVERRIDE;
         PROCEDURE {TPaintSelection.}PutClip;
         FUNCTION  {TPaintSelection.}GetClip: BOOLEAN;
+        FUNCTION  {TPaintSelection.}GetText: BOOLEAN;
         PROCEDURE {TPaintSelection.}IdleContinue(centiSeconds: LONGINT); OVERRIDE;
         PROCEDURE {TPaintSelection.}TypeKey(ch: CHAR);
         PROCEDURE {TPaintSelection.}KeyChar(ch: CHAR); OVERRIDE;
@@ -129,7 +131,7 @@ VAR
     refused:    BOOLEAN;        { it could not be: not tried again at each Draw }
     paintView:  TPaintView;     { the document's view: one a process }
     clipMine:   BOOLEAN;        { MacPaint's scrap is what this process put on the Clipboard }
-    clipBuf:    ARRAY [0..2047] OF INTEGER;     { rows of TPaintClip, to draw them }
+    clipBuf:    ARRAY [0..2047] OF INTEGER;     { rows of TPaintClip, to draw them, and GetText's text }
 
 
 { Shows the alert MacPaint wanted }
@@ -718,7 +720,8 @@ METHODS OF TPaintSelection;
     END;
 
     { What is on the Lisa's Clipboard becomes MacPaint's scrap, unless it is
-      that already: FALSE, after telling the user, if there is no picture }
+      that already: FALSE, after telling the user, if there is no picture or
+      text }
     FUNCTION  {TPaintSelection.}GetClip{: BOOLEAN};
     VAR pic: LONGINT;
         good: BOOLEAN;
@@ -735,6 +738,8 @@ METHODS OF TPaintSelection;
             pic := ClipPicture;
             IF pic <> 0 THEN
                 good := MPClipPut(pic);
+            IF NOT good AND clipboard.hasUniversalText THEN
+                good := SELF.GetText;
             clipboard.Unbind;
             IF NOT good THEN
                 IF clipboard.hasView OR clipboard.hasPicture OR clipboard.hasUniversalText THEN
@@ -743,6 +748,41 @@ METHODS OF TPaintSelection;
                     process.Stop(phNoClip);
             END;
         GetClip := good;
+    END;
+
+    { The Clipboard's universal text, which Bind has made ready, without its
+      fonts and margins, becomes MacPaint's scrap: its first 4096 characters,
+      which is more than the window can show }
+    FUNCTION  {TPaintSelection.}GetText{: BOOLEAN};
+    TYPE Chars = PACKED ARRAY [0..4095] OF CHAR;
+    VAR reader: TTKReadUnivText;
+        text:   ^Chars;
+        ch:     CHAR;
+        size, n, i: INTEGER;
+    BEGIN
+        GetText := FALSE;
+        reader := TTKReadUnivText.CREATE(NIL, mainHeap, NIL, 256, []);
+        IF reader <> NIL THEN
+            BEGIN
+            text := POINTER(ORD(@clipBuf));
+            size := 0;
+            REPEAT
+                reader.ReadRun;
+                n := reader.data.size;
+                FOR i := 1 TO n DO
+                    IF size < SIZEOF(clipBuf) THEN
+                        BEGIN
+                        ch := reader.data.At(i);
+                        { a tab, or another without a shape }
+                        IF (ORD(ch) < 32) AND (ORD(ch) <> 13) THEN
+                            ch := ' ';
+                        text^[size] := ch;
+                        size := size + 1;
+                        END;
+            UNTIL (n = 0) OR (size = SIZEOF(clipBuf));
+            reader.Free;
+            GetText := MPTextPut(ORD(text), size);
+            END;
     END;
 
     PROCEDURE {TPaintSelection.}IdleContinue{(centiSeconds: LONGINT)};
