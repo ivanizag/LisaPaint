@@ -296,6 +296,14 @@ key, which ends the polygon.
   first empties the copy that is not in use.
 - **A document that does not fit is not opened**, and stays as it is on the
   disk. If a page can't be saved, the document stays open.
+- **Switching the Lisa off** saves the page too (`Suspend`; Set Aside does
+  not: the document stays open). If the page can't be saved then, the Office
+  System waits, with its message about turning off, until Apple and `.` are
+  pressed, and the document is there with all its work. An alert of ours would
+  hang the Lisa: nobody sees it under that message.
+- **`StoreDoc`** writes over the arrays the document has, and makes those it
+  lacks before it writes any: if the disk is full, the ToolKit ends the tool
+  while the document grows, and what it had must be whole.
 - **Two faults of MacPaint** when there is no memory are mended by
   `macpaintp2lisa.py`: ScrollTo and Lasso could lose the page.
 
