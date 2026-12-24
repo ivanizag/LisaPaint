@@ -1,0 +1,10 @@
+idle=1800,100000 png=image-desktop.png
+dclick=70,62 1500 idle=600,30000 dclick=36,52 3000 idle=600,6000
+click=57,206 60 drag=100,80,200,140 300 click=57,250 60 drag=220,200,290,210 60 click=260,280 60 click=220,200 300
+click=57,74 60 click=300,120 100 type=Painted_on_the_disk 300 click=30,118 100 drag=320,150,450,250 300
+up=600,300 100 png=image-paint.png
+drag=100,8,136,67 3000 idle=600,6000 dclick=36,52 3000 idle=600,6000
+up=600,300 100 png=image-reopen.png
+drag=100,8,136,67 3000 idle=600,6000
+dclick=190,62 1500 idle=600,30000 dclick=70,62 3000 idle=600,6000 up=600,300 100 png=image-example.png
+power idle=1800,100000

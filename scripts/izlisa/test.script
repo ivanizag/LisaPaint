@@ -1,6 +1,6 @@
 idle=1800,100000
 disk=LisaPaint.dc42 600 idle=600,20000 png=test-insert.png
-dclick=180,340 idle=600,30000 png=test-diskette.png
+dclick=663,290 idle=600,30000 png=test-diskette.png
 dclick=70,62 idle=600,30000 png=test-paper.png
 dclick=36,52 idle=600,4000 png=test-open.png
 drag=150,110,400,110 300 idle=300,5000 drag=400,110,400,260 300 idle=300,5000

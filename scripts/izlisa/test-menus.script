@@ -1,5 +1,5 @@
 idle=600,20000
-disk=LisaPaint.dc42 1500 dclick=180,340 900 dclick=70,62 900 dclick=36,52 2000
+disk=LisaPaint.dc42 1500 dclick=663,290 900 dclick=70,62 900 dclick=36,52 2000
 click=57,184 60 drag=150,100,230,150 200
 click=30,52 60 drag=135,85,250,170 300 key=Apple+X 300 key=Apple+V 300 png=menus-lasso.png
 click=57,52 60 drag=140,90,240,155 200 menu=165 60 png=menus-edit.png close 60

@@ -1,0 +1,22 @@
+idle=600,20000
+disk=tool.dc42 600 idle=600,20000
+click=180,335 300 type=LisaPaint_ key=Option+- 60 type=_@VERSION@ 300 drag=180,335,663,290 600 idle=600,20000
+dclick=663,290 1500 idle=600,30000
+dclick=310,62 900 idle=600,20000 type=LisaPaint_Examples 300 click=300,200 300
+down=264,50 20 up=100,140 600 idle=600,20000
+down=310,64 30 up=300,140 600 idle=600,20000 down=300,140 30 up=420,335 600 idle=600,20000
+down=100,140 30 up=310,62 600 idle=600,20000 png=diskette-folder.png
+dclick=70,62 1500 idle=600,30000 type=A_House 300 click=300,200 300
+dclick=36,52 2500 idle=600,4000
+click=30,250 60 drag=170,160,260,95 60 click=350,160 60 click=170,160 200
+click=451,320 60 click=57,162 60 drag=190,160,330,250 300
+click=151,320 60 drag=240,195,275,250 300 drag=205,180,228,205 300 drag=290,180,313,205 300
+click=191,320 60 click=57,206 60 drag=400,80,450,120 300
+click=231,334 60 click=57,162 60 drag=90,250,480,290 300
+click=57,74 60 click=100,85 100 type=LisaPaint 200
+png=diskette-sample.png
+drag=100,8,136,67 3000 idle=600,4000 idle=600,4000
+down=36,52 30 up=310,62 900 idle=600,30000
+drag=628,283,445,180 900 idle=600,20000 png=diskette-window.png
+dclick=24,32 1500 idle=600,30000 png=diskette-closed.png
+power idle=1800,100000
