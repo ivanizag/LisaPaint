@@ -80,6 +80,34 @@ It is for installing. A document can be painted on the diskette itself, but an
 open one takes about 127K there, and with two open the diskette is full: the
 Office System says that LisaPaint has technical difficulties.
 
+## Emulators
+
+**izlisa** runs `LisaPaint.image` as it is, with 1 MB (its default) or 2 MB.
+With 1 MB it is slower: a new document on the diskette takes about 22 seconds
+to open, and 12 with 2 MB.
+
+**[LisaEm](https://github.com/rayarachelian/lisaem)** (1.2.7 RC4, and its
+`unstable` branch) runs it too:
+
+- Convert the hard disk first with LisaEm's own tool, and choose the result,
+  `LisaPaint.image.dc42`, as the ProFile on the parallel port:
+
+      raw-to-dc42 LisaPaint.image
+
+  The diskette, `LisaPaint.dc42`, needs no conversion.
+- Give the Lisa 2 MB. With 1 MB, the fourth or fifth time a document is
+  opened the Office System says that LisaPaint is having technical
+  difficulties: it happened in each of 19 runs. With 2 MB it was 2 of 94
+  openings, and the message says that the document may be damaged.
+- Choose Redisplay, or click in the window, and the document opens. No
+  picture was damaged.
+
+The cause is LisaEm's emulation of the ProFile, not LisaPaint: the drive stops
+answering at times, even before LisaPaint is opened. With 1 MB the Office
+System has to read the tool's code from the disk again and again. When its
+retries fail too, it ends the tool, with the reason `swap_error`. The same
+steps do not fail in izlisa, with 1 or 2 MB.
+
 ## Builds and releases on GitHub
 
 - `.github/workflows/build.yml` builds the disks and runs all the tests for
