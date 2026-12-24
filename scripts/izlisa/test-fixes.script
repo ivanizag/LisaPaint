@@ -1,5 +1,5 @@
 idle=600,20000
-disk=LisaPaint.dc42 1500 dclick=180,340 900 dclick=70,62 900 dclick=36,52 2500
+disk=LisaPaint.dc42 1500 dclick=663,290 900 dclick=70,62 900 dclick=36,52 2500
 click=30,162 60 drag=350,180,600,355 300 png=fixes-window.png
 click=57,162 60 drag=120,90,140,150 200 drag=140,135,180,150 200
 click=57,52 60 drag=110,80,230,170 300 drag=150,120,300,200 400 png=fixes-drag.png

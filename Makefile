@@ -9,16 +9,20 @@
 #             ToolKit's phrase file and Alert tool), and Office System 3.1 1-5
 #   workshop  installs the Workshop from its diskettes on a blank 10 MB
 #             ProFile: out/checkpoints/workshop.image
-#   office    installs the Office System from its diskettes on another:
-#             out/checkpoints/office.image
+#   office    installs the Office System from its diskettes on a blank 5 MB
+#             ProFile: out/checkpoints/office.image
 #   build     the tool, built by the Workshop and written by it on a
 #             diskette: out/workshop.dc42. PAINT/MAKE (scripts/exec)
 #             compiles src/upaint.pas and src/mpaint.pas, the phrase file
 #             src/phrase.text, and links them with the ToolKit;
 #             scripts/host/checkbuild.py reads the listings
 #   diskette  out/LisaPaint.dc42: that diskette after the Office System has
-#             made its catalog, as it does when a diskette has none, and
-#             put it away. Drag the LisaPaint tool from it onto the ProFile
+#             made its catalog, as it does when a diskette has none
+#             (out/catalog.dc42), and has been used to arrange it as Apple's
+#             tool diskettes: a name with VERSION, the tool, its paper and
+#             a folder of examples. Drag them from it onto the ProFile
+#   image     out/LisaPaint.image: a 5 MB ProFile that starts the Office
+#             System, with LisaPaint installed from its diskette
 #
 # Other targets:
 #   test      opens the tool from the diskette in the Office System, paints
@@ -42,7 +46,11 @@
 #   test-fixes repeats what was once wrong: a new window's size, a quick drag
 #             of a selection, Shift and Backspace, and a document named
 #             Paint1: out/test-fixes.png and out/work/fixes-*.png
-#   The tests only take pictures: they do not fail if one is wrong
+#   Those tests only take pictures: they do not fail if one is wrong
+#   test-image starts the Lisa from out/LisaPaint.image, paints, and fails if
+#             the document is not the same when it is opened again:
+#             out/test-image.png and out/work/image-*.png
+#   test-all  all the tests
 #   help      lists the targets
 #   clean     removes out/, everything made here
 #   distclean also removes what was fetched: fetched/
@@ -60,6 +68,8 @@ IZLISA_REPO   := https://github.com/ivanizag/izlisa.git
 IZLISA_COMMIT := 26d3d00391fd950c7ca2d13fb093653255241750
 MIRROR ?= https://bitsavers.mirrorservice.org/bits/Apple/Lisa
 OFFICE_ARCHIVE := Lisa_Office_System_3.1.7z
+# in the name of the diskette, after `make clean` if it changes
+VERSION ?= 1.0
 
 R     := $(CURDIR)
 O     := $(R)/fetched/originals
@@ -78,6 +88,8 @@ PY    := PYTHONPATH=$(H) python3
 script = "$$(tr '\n' ' ' < $(P)/$(1))"
 # a blank ProFile of 10 MB: 19,456 blocks of 532 bytes
 BLANK_PROFILE = head -c 10350592 /dev/zero >
+# and one of 5 MB: 9,728 blocks
+BLANK_PROFILE5 = head -c 5175296 /dev/zero >
 # has DISK NAME...: fails unless the disk has each file
 has = for f in $(2); do $(PY) $(H)/lisaget.py $(1) | grep -qi "  $$f$$" \
   || { echo "$(1) has no $$f" >&2; exit 1; }; done
@@ -108,13 +120,14 @@ STAGED := $(STAGE)/PAINT-PAINTASM.TEXT $(STAGE)/PAINT-LPASM.TEXT \
   $(STAGE)/PAINT-ICON.TEXT $(STAGE)/PAINT-MAKE.TEXT
 DISKTOOLS := $(H)/lisavol.py $(H)/dc42vol.py $(H)/lisaget.py
 
-.PHONY: all fetch workshop office build diskette test test-menus test-cursors test-dialogs test-clipboard test-calculator test-text test-print clean distclean help
-all: diskette
+.PHONY: all fetch workshop office build diskette image test test-image test-all test-menus test-cursors test-dialogs test-clipboard test-calculator test-text test-print clean distclean help
+all: diskette image
 fetch: $(EMU) $(WS) $(WS8) $(WS9) $(OFFICE)
 workshop: fetch $(WORKSHOP)
 office: fetch $(INSTALLED)
 build: fetch $(OUT)/workshop.dc42
 diskette: fetch $(OUT)/LisaPaint.dc42
+image: fetch $(OUT)/LisaPaint.image
 help:
 	@sed -n '1,/^$$/s/^# \{0,1\}//p' $(R)/Makefile
 clean:
@@ -180,7 +193,7 @@ $(WORKSHOP): $(WS) $(P)/workshop.script $(DISKTOOLS) | $(EMU) $(C) $(W)
 $(INSTALLED): $(OFFICE) $(P)/office.script $(DISKTOOLS) | $(EMU) $(C) $(W)
 	cd $(W); \
 	n=1; for f in $(OFFICE); do cp $$f o$$n.dc42; n=$$((n+1)); done; \
-	$(BLANK_PROFILE) o.image; \
+	$(BLANK_PROFILE5) o.image; \
 	$(EMU) -pram "" -profile o.image -frames 600 -floppyboot -after 9000 \
 	  -script $(call script,office.script) -png office.png \
 	  o1.dc42 o2.dc42 o3.dc42 o4.dc42 o5.dc42 o1.dc42 | tail -1; \
@@ -243,7 +256,7 @@ $(OUT)/workshop.dc42: $(STAGED) $(WORKSHOP) $(WS8) $(WS9) $(P)/build.script \
 # it: Repair, then Check (the diskette was "in use"), and it makes one,
 # with the tool's name from the label PAINT/TOOLDISK wrote. Switching the
 # Lisa off puts the diskette away
-$(OUT)/LisaPaint.dc42: $(OUT)/workshop.dc42 $(INSTALLED) $(P)/catalog.script \
+$(OUT)/catalog.dc42: $(OUT)/workshop.dc42 $(INSTALLED) $(P)/catalog.script \
   $(DISKTOOLS) | $(EMU) $(W)
 	cd $(W); cp $(INSTALLED) los.image; cp $< tool.dc42; \
 	$(EMU) -pram "" -ram 2048 -profile los.image -frames 1 \
@@ -252,6 +265,30 @@ $(OUT)/LisaPaint.dc42: $(OUT)/workshop.dc42 $(INSTALLED) $(P)/catalog.script \
 	  || { echo "the Lisa did not switch off" >&2; exit 1; }; \
 	$(call has,tool.dc42,{!CATALOG}); \
 	rm los.image; mv tool.dc42 $@
+
+# The diskette as Apple's: its name and place on the desktop, a folder of
+# examples with a picture painted in LisaPaint, and no pad of folders
+$(OUT)/LisaPaint.dc42: $(OUT)/catalog.dc42 $(INSTALLED) $(P)/diskette.script \
+  $(DISKTOOLS) | $(EMU) $(W)
+	mkdir -p $(W)/diskette; cd $(W)/diskette; cp $(INSTALLED) los.image; cp $< tool.dc42; \
+	$(EMU) -pram "" -ram 2048 -profile los.image -frames 1 \
+	  -script "$$(sed 's/@VERSION@/$(VERSION)/' $(P)/diskette.script | tr '\n' ' ')" \
+	  -png diskette.png | tee diskette.log | tail -1; \
+	grep -q "The Lisa is off" diskette.log \
+	  || { echo "the Lisa did not switch off" >&2; exit 1; }; \
+	$(call has,tool.dc42,{!CATALOG} {T6801}obj {T6801}phrase {T6801}icon '{D[0-9]*T6801}'); \
+	mv diskette-*.png ..; rm los.image; mv tool.dc42 $@
+
+# The Office System with LisaPaint dragged from its diskette to the Disk
+$(OUT)/LisaPaint.image: $(OUT)/LisaPaint.dc42 $(INSTALLED) $(P)/install.script \
+  $(DISKTOOLS) | $(EMU) $(W)
+	mkdir -p $(W)/install; cd $(W)/install; cp $(INSTALLED) profile.image; cp $< LisaPaint.dc42; \
+	$(EMU) -pram "" -ram 2048 -profile profile.image -frames 1 \
+	  -script $(call script,install.script) -png install.png | tee install.log | tail -1; \
+	grep -q "The Lisa is off" install.log \
+	  || { echo "the Lisa did not switch off" >&2; exit 1; }; \
+	$(call has,profile.image,{T6801}obj {T6801}phrase {T6801}icon '{D[0-9]*T6801}'); \
+	mv install-*.png ..; rm LisaPaint.dc42; mv profile.image $@
 
 test: diskette $(P)/test.script | $(W)
 	cd $(W); cp $(INSTALLED) los.image; cp $(OUT)/LisaPaint.dc42 LisaPaint.dc42; \
@@ -296,11 +333,12 @@ test-dialogs: diskette $(P)/test-dialogs.script | $(W)
 	mv dialogs-*.png ..; rm los.image LisaPaint.dc42
 	@echo "out/test-dialogs.png: the document, reopened"
 
-test-clipboard: diskette $(P)/test-clipboard.script | $(W)
-	mkdir -p $(W)/clipboard; cd $(W)/clipboard; cp $(INSTALLED) los.image; cp $(OUT)/LisaPaint.dc42 LisaPaint.dc42; \
+# From the hard disk: the diskette has no room for two open documents
+test-clipboard: image $(P)/test-clipboard.script | $(W)
+	mkdir -p $(W)/clipboard; cd $(W)/clipboard; cp $(OUT)/LisaPaint.image los.image; \
 	$(EMU) -pram "" -ram 2048 -profile los.image -frames 1 \
 	  -script $(call script,test-clipboard.script) -png $(OUT)/test-clipboard.png | tail -1; \
-	mv clipboard-*.png ..; rm los.image LisaPaint.dc42
+	mv clipboard-*.png ..; rm los.image
 	@echo "out/test-clipboard.png: the document, reopened"
 
 test-fixes: diskette $(P)/test-fixes.script | $(W)
@@ -323,3 +361,16 @@ test-print: diskette $(PRINTER) $(P)/test-print.script | $(W)
 	  -script $(call script,test-print.script) -png $(OUT)/test-print.png | tail -1; \
 	mv print-*.png ..; rm los.image LisaPaint.dc42
 	@echo "out/work/print-page_*.png: the pages; out/test-print.png: the document, reopened"
+
+# On the Lisa of 1 MB izlisa has by default, and with no diskette
+test-image: image $(P)/test-image.script $(H)/checkimage.py | $(W)
+	mkdir -p $(W)/image; cd $(W)/image; cp $(OUT)/LisaPaint.image los.image; \
+	$(EMU) -pram "" -profile los.image -frames 1 \
+	  -script $(call script,test-image.script) -png end.png | tee image.log | tail -1; \
+	grep -q "The Lisa is off" image.log \
+	  || { echo "the Lisa did not switch off" >&2; exit 1; }; \
+	python3 $(H)/checkimage.py image-paint.png image-reopen.png; \
+	cp image-reopen.png $(OUT)/test-image.png; mv image-*.png ..; rm los.image
+	@echo "out/test-image.png: a document painted from out/LisaPaint.image, reopened"
+
+test-all: test test-menus test-cursors test-dialogs test-clipboard test-calculator test-text test-print test-fixes test-image

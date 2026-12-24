@@ -1,0 +1,63 @@
+name: release
+
+# Pushing a version tag (v1.0, v1.2.3...) builds and tests everything and
+# puts the disks in a draft release named after the tag, to be checked and
+# published by hand from the Releases page:
+#   LisaPaint.dc42   the tool diskette, for a Lisa with the Office System; the
+#                    version is in its name on the desktop
+#   LisaPaint.image  a 5 MB ProFile with the Office System 3.1 and LisaPaint
+#                    installed, that starts the Lisa
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Restore Apple's diskettes
+        uses: actions/cache@v6
+        with:
+          path: fetched/originals
+          key: diskettes-${{ hashFiles('SHA256SUMS') }}
+
+      # v1.0 names the diskette "LisaPaint - 1.0"
+      - name: Build and test
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          [[ "$version" =~ ^[0-9][0-9A-Za-z.-]{0,15}$ ]] \
+            || { echo "$GITHUB_REF_NAME is not a version such as v1.0" >&2; exit 1; }
+          make VERSION="$version"
+          make VERSION="$version" test-all
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: |
+            out/*.png
+            out/work/**/*.png
+            out/work/**/*.log
+          if-no-files-found: ignore
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title "LisaPaint $GITHUB_REF_NAME" --generate-notes \
+            out/LisaPaint.dc42 out/LisaPaint.image

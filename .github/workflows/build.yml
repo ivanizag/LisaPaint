@@ -1,0 +1,62 @@
+name: build
+
+# Builds everything, as `make` does on a desktop: izlisa, the Workshop and
+# the Office System installed from Apple's diskettes, the LisaPaint diskette
+# and the ProFile with LisaPaint, and runs the tests in the emulator. The two
+# disks and the screenshots are kept as artifacts of the run
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      # izlisa and un7z are built with Go; a toolchain older than their
+      # go.mod asks for downloads the right one
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+
+      # Apple's diskettes, downloaded from Bitsavers and checked against
+      # SHA256SUMS by make; the cache only saves fetching them again
+      - name: Restore Apple's diskettes
+        uses: actions/cache@v6
+        with:
+          path: fetched/originals
+          key: diskettes-${{ hashFiles('SHA256SUMS') }}
+
+      - name: Build
+        run: make
+
+      - name: Test
+        run: make test-all
+
+      - name: Keep the disks
+        uses: actions/upload-artifact@v7
+        with:
+          name: LisaPaint
+          path: |
+            out/LisaPaint.dc42
+            out/LisaPaint.image
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: |
+            out/*.png
+            out/work/**/*.png
+            out/work/**/*.log
+          if-no-files-found: ignore

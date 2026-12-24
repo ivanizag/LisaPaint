@@ -1,5 +1,5 @@
 idle=600,20000
-disk=LisaPaint.dc42 1500 dclick=180,340 900 dclick=70,62 900 dclick=36,52 2000
+disk=LisaPaint.dc42 1500 dclick=663,290 900 dclick=70,62 900 dclick=36,52 2000
 up=250,150 60 png=cursors-01.png
 click=30,52 60 up=250,150 60 png=cursors-02.png click=57,52 60 up=250,150 60 png=cursors-03.png
 click=30,74 60 up=250,150 60 png=cursors-04.png click=57,74 60 up=250,150 60 png=cursors-05.png

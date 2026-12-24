@@ -40,7 +40,8 @@ in `scripts/host/un7z/go.mod`, or later), and the network the first time:
 izlisa from GitHub, Apple's diskettes from a mirror of Bitsavers, and Go's
 modules. Nothing else has to be at hand: ehBasicLisa is not needed.
 
-    make            # out/LisaPaint.dc42, the diskette with the tool
+    make            # the two disks: out/LisaPaint.dc42 and out/LisaPaint.image
+    make diskette   # only the diskette with the tool
     make help       # all the targets, and what each step does
 
     make test             # opens it, paints, puts it away, reopens
@@ -52,13 +53,46 @@ modules. Nothing else has to be at hand: ehBasicLisa is not needed.
     make test-text        # pastes text
     make test-print       # prints on an ImageWriter
     make test-fixes       # what was once wrong
+    make test-image       # starts from the hard disk, paints and reopens
+    make test-all         # all of them
 
 Each test takes pictures, `out/test*.png` and `out/work/*.png`. **They have
-to be looked at**: a test does not fail if a picture is wrong.
+to be looked at**: a test does not fail if a picture is wrong, except
+`test-image`, which compares the picture painted with the one reopened.
 
-To use it, insert the diskette in a Lisa with the Office System 3.1, drag the
-LisaPaint tool and LisaPaint Paper from it onto the hard disk, and tear off a
-sheet of the paper.
+## The disks
+
+- **`LisaPaint.image`** is a 5 MB ProFile with the Office System 3.1 and
+  LisaPaint installed. It starts the Lisa: `izlisa LisaPaint.image`. Open
+  LisaPaint Paper to tear off a sheet, and open the sheet to paint.
+- **`LisaPaint.dc42`** is the tool's diskette, for a Lisa that already has the
+  Office System 3.1. Insert it, open it, and drag LisaPaint, LisaPaint Paper
+  and, if wanted, LisaPaint Examples onto the hard disk.
+
+The diskette is made as Apple's own of LisaWrite or LisaDraw: a name with the
+version (`make VERSION=1.0`), and in it the tool, its stationery and a folder
+of examples. As with Apple's, **the Lisa does not start from it**: it has
+the same boot blocks, but no operating system, and the Lisa says 10735 with
+any of them. The Office System with its libraries takes five diskettes. It has
+no copy protection, so the tool needs no Duplicate first, as Apple's do.
+
+It is for installing. A document can be painted on the diskette itself, but an
+open one takes about 127K there, and with two open the diskette is full: the
+Office System says that LisaPaint has technical difficulties.
+
+## Builds and releases on GitHub
+
+- `.github/workflows/build.yml` builds the disks and runs all the tests for
+  each push to `master` and each pull request. The disks and the screenshots
+  are artifacts of the run.
+- `.github/workflows/release.yml` does the same for a version tag, names the
+  diskette after it, and puts both disks in a **draft** release, to be
+  published by hand:
+
+      git tag v1.0 && git push origin v1.0
+
+`LisaPaint.image` holds Apple's Office System 3.1, and both disks MacPaint's
+code, which the Computer History Museum offers for non-commercial use only.
 
 The scripts in `scripts/host` are ehBasicLisa's, but for `macpaint2lisa.py`,
 `macpaintp2lisa.py` and `mkfont249.py`.

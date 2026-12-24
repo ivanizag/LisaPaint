@@ -2,7 +2,7 @@ idle=600,20000
 dclick=660,340 1500 dclick=310,62 1500 down=310,8 60 up=320,83 1500
 type=12+34+56 60 click=145,168 200 down=200,48 30 up=320,85 200 menu=170 100 png=calculator-copy.png up=180,68 600
 menu=100 100 up=110,68 2000
-disk=LisaPaint.dc42 1500 dclick=180,340 900 dclick=70,62 1200 dclick=36,52 3000
+disk=LisaPaint.dc42 1500 dclick=663,290 900 dclick=70,62 1200 dclick=36,52 3000
 key=Apple+V 1200 png=calculator-paste.png drag=200,160,200,100 300
 click=57,52 60 drag=150,190,300,250 200 key=Apple+V 1200 png=calculator-fit.png
 drag=100,8,136,67 4000 dclick=36,52 3000

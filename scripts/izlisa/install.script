@@ -1,0 +1,8 @@
+idle=1800,100000
+disk=LisaPaint.dc42 600 idle=600,20000 png=install-insert.png
+dclick=663,290 1500 idle=600,30000 png=install-diskette.png
+down=190,62 30 up=660,345 300 idle=600,60000
+down=70,62 30 up=660,345 300 idle=600,60000
+down=310,62 30 up=660,345 300 idle=600,60000 png=install-moved.png
+dclick=660,345 1500 idle=600,30000 png=install-disk.png
+power idle=1800,100000
